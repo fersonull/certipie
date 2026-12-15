@@ -116,7 +116,7 @@ export function MailActions({ mail }: { mail: Mail }) {
   if (mail.sending) {
     const done = mail.batch.filter((id) => mail.results.has(id)).length;
     return (
-      <div className={styles.actions}>
+      <div className={styles.handout}>
         <p className={styles.footText} role="status">Sending… {done} of {mail.batch.length}</p>
         <Button type="button" variant="secondary" onClick={mail.stop}><Square size={14} /> Stop</Button>
       </div>
@@ -124,7 +124,7 @@ export function MailActions({ mail }: { mail: Mail }) {
   }
   if (asking) {
     return (
-      <div className={styles.actions}>
+      <div className={styles.handout}>
         <p className={styles.footText}>This sends {plural(count, "email")} from {mail.address}. It cannot be undone.</p>
         <div className={styles.footButtons}>
           <Button type="button" variant="secondary" onClick={() => setAsking(false)}>Back</Button>
@@ -134,7 +134,7 @@ export function MailActions({ mail }: { mail: Mail }) {
     );
   }
   return (
-    <div className={styles.actions}>
+    <div className={styles.handout}>
       <p className={styles.footText}>{!mail.mailer ? "Sign in to send." : !mail.column ? "Choose the email column." : mail.unknown.length ? "Fix the unknown fields first." : count ? "Send yourself a test first." : "Nothing left to send."}</p>
       <div className={styles.footButtons}>
         <Button type="button" variant="secondary" disabled={!mail.mailer || !mail.valid.length || !!mail.unknown.length} onClick={mail.test}>Send test to me</Button>

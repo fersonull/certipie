@@ -62,7 +62,7 @@ export function GenerateView({ pages, skipped, headers, fonts, busy, fileName, o
   const count = (names: string[]) => [...new Set(names)].map((name) => [name, names.filter((n) => n === name).length] as const);
 
   return (
-    <form className={styles.reviewForm} data-mode={mode} onSubmit={(e) => { e.preventDefault(); if (chosen.length && !busy) onDownload(chosen); }}>
+    <form className={styles.reviewForm} onSubmit={(e) => { e.preventDefault(); if (chosen.length && !busy) onDownload(chosen); }}>
       <div className={styles.reviewBody}>
         <div className={styles.previews}>
           <div className={styles.reviewPage}>{bytes && <PdfPage bytes={bytes} onError={onError} />}</div>
@@ -106,7 +106,7 @@ export function GenerateView({ pages, skipped, headers, fonts, busy, fileName, o
           </section>
           {mode === "email" && <MailFields mail={mail} />}
           {mode === "email" ? <MailActions mail={mail} /> : (
-            <div className={styles.actions}>
+            <div className={styles.handout}>
               <Input label="PDF name" value={fileName} placeholder="certificates" description={`Saves as ${pdfName(fileName)}`} onChange={(e) => onFileName(e.target.value)} />
               <Button type="submit" loading={busy} disabled={!chosen.length}><Download size={16} /> Download {chosen.length === 1 ? "1 certificate" : `${chosen.length} certificates`}</Button>
             </div>
