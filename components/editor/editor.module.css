@@ -192,9 +192,6 @@
 .footText { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
 .footButtons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .footButtons > button { flex: 1 1 auto; }
-.account { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--wash); }
-.account p { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; font-size: var(--text-sm); }
-.account span { min-width: 0; overflow-wrap: anywhere; }
 .signin { display: flex; flex-direction: column; gap: var(--space-3); }
 .letter { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6); background: var(--wash); font-size: var(--text-sm); }
 .letter dl { display: grid; gap: var(--space-2); margin: 0; }
@@ -213,3 +210,12 @@
 .letterBody :is(ul, ol) { margin: 0 0 0.85em; padding-left: 1.5em; }
 .letterBody a { color: var(--navy); text-decoration: underline; }
 .letterBody > :last-child { margin-bottom: 0; }
+.accounts { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.accounts li { display: flex; align-items: center; gap: var(--space-2); background: var(--wash); }
+.accounts li[data-active] { background: var(--mist); box-shadow: inset 4px 0 0 var(--gold); }
+.accountPick { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; min-height: 56px; padding: var(--space-2) var(--space-3); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.accountPick:disabled { cursor: default; opacity: 0.6; }
+.avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--navy); color: #ffffff; font-weight: 600; }
+.accountText { display: flex; flex-direction: column; min-width: 0; }
+.accountText strong { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.accountText small { font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }

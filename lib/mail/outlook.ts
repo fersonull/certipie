@@ -10,17 +10,16 @@ const toUrl = (bytes: Uint8Array) => toBase64(bytes).replace(/\+/g, "-").replace
 
 /** Sends through the signed-in person's own Outlook or Microsoft 365 mailbox. Uses the code flow with PKCE, so there is no secret. */
 export function outlook(clientId: string): Mailer {
-  let token = "";
   const redirect = () => `${location.origin}${OUTLOOK_REDIRECT}`;
 
   return {
     id: "microsoft",
     label: "Microsoft",
-    async signIn() {
+    async signIn(hint) {
       const verifier = random(48);
       const state = random(16);
       const challenge = toUrl(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-      const url = `${AUTHORITY}/authorize?${new URLSearchParams({ client_id: clientId, response_type: "code", redirect_uri: redirect(), scope: SCOPE, state, code_challenge: challenge, code_challenge_method: "S256", prompt: "select_account" })}`;
+      const url = `${AUTHORITY}/authorize?${new URLSearchParams({ client_id: clientId, response_type: "code", redirect_uri: redirect(), scope: SCOPE, state, code_challenge: challenge, code_challenge_method: "S256", prompt: "select_account", ...(hint ? { login_hint: hint } : {}) })}`;
       const popup = window.open(url, "certipie-microsoft", "width=520,height=680");
       if (!popup) throw new MailError("The sign-in window was blocked. Allow pop-ups for this site and try again.");
 
@@ -40,16 +39,16 @@ export function outlook(clientId: string): Mailer {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ client_id: clientId, grant_type: "authorization_code", code, redirect_uri: redirect(), code_verifier: verifier, scope: SCOPE }),
       });
-      const granted = (await exchange.json().catch(() => ({}))) as { access_token?: string; error_description?: string };
+      const granted = (await exchange.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string };
       if (!exchange.ok || !granted.access_token) throw new MailError(granted.error_description?.split("\r\n")[0] || "Microsoft sign-in failed.");
-      token = granted.access_token;
+      const token = granted.access_token;
 
-      const me = await fetch("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName", { headers: { Authorization: `Bearer ${token}` } });
+      const me = await fetch("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName,displayName", { headers: { Authorization: `Bearer ${token}` } });
       if (!me.ok) throw new MailError("Microsoft signed you in but did not share your address.");
-      const profile = (await me.json()) as { mail?: string; userPrincipalName: string };
-      return profile.mail || profile.userPrincipalName;
+      const profile = (await me.json()) as { mail?: string; userPrincipalName: string; displayName?: string };
+      return { address: profile.mail || profile.userPrincipalName, name: profile.displayName ?? "", token, expires: Date.now() + (granted.expires_in ?? 3600) * 1000 };
     },
-    async send(message: Outgoing) {
+    async send(message: Outgoing, token: string) {
       if (!token) throw new MailError("Sign in first.", true);
       const response = await fetch("https://graph.microsoft.com/v1.0/me/sendMail", {
         method: "POST",
@@ -57,6 +56,7 @@ export function outlook(clientId: string): Mailer {
         body: JSON.stringify({
           message: {
             subject: message.subject,
+            from: { emailAddress: { name: message.from.name, address: message.from.address } },
             body: { contentType: "HTML", content: message.html },
             toRecipients: [{ emailAddress: { address: message.to } }],
             attachments: [{ "@odata.type": "#microsoft.graph.fileAttachment", name: message.attachment.name, contentType: "application/pdf", contentBytes: toBase64(message.attachment.bytes) }],
@@ -70,7 +70,7 @@ export function outlook(clientId: string): Mailer {
       throw new MailError(response.status === 429 ? "Microsoft says too many emails were sent. Wait a while, then retry." : reason || `Microsoft refused it (${response.status}).`);
     },
     signOut() {
-      token = "";
+      // Microsoft offers no way to revoke an access token; it simply runs out.
     },
   };
 }

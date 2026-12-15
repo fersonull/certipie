@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FontInfo } from "@/lib/fonts";
+import { accountKey, choose, defaultSenderName, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account, type Session, type Store } from "@/lib/mail/accounts";
 import { providers } from "@/lib/mail/providers";
-import { sendAll } from "@/lib/mail/send";
 import { asHtml, fillHtml, toEmail, toText } from "@/lib/mail/rich";
+import { sendAll } from "@/lib/mail/send";
 import { attachmentName, defaultMessage, fill, findEmailColumn, isEmail, oneLine, unknownFields } from "@/lib/mail/template";
 import type { Job, Mailer, Result } from "@/lib/mail/types";
 import { buildPdf } from "@/lib/pdf";
@@ -16,13 +17,21 @@ interface Saved { subject?: string; body?: string; column?: string }
 const readSaved = (): Saved => {
   try { return JSON.parse(localStorage.getItem(MAIL_STORE) ?? "{}"); } catch { return {}; }
 };
+const readAccounts = (): Store => {
+  try { return readStore(localStorage); } catch { return { accounts: [], active: "" }; }
+};
+const readLive = (): Record<string, Session> => {
+  try { return readSessions(sessionStorage, Date.now()); } catch { return {}; }
+};
+const keep = (change: () => void) => { try { change(); } catch { /* Storage can be unavailable in private windows. */ } };
 
 /** Everything the Email tab needs: who it is sent as, what is said, and how far the sending has got. */
 export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<string, FontInfo>, fileName: string, onError: (error: unknown) => void) {
   const [mailers] = useState<Mailer[]>(() => providers());
   const [saved] = useState(readSaved);
-  const [mailer, setMailer] = useState<Mailer | null>(null);
-  const [address, setAddress] = useState("");
+  const [store, setStore] = useState(readAccounts);
+  // Signed-in accounts survive a refresh because their short-lived token is kept for this tab only.
+  const [sessions, setSessions] = useState(readLive);
   const [signing, setSigning] = useState("");
   const [notice, setNotice] = useState("");
   const [column, setColumn] = useState(() => (saved.column && headers.includes(saved.column) ? saved.column : findEmailColumn(headers)));
@@ -37,20 +46,72 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   useEffect(() => {
     localStorage.setItem(MAIL_STORE, JSON.stringify({ subject, body, column }));
   }, [subject, body, column]);
-  // Closing the window ends the sending, and signs out.
+  // Closing the window ends the sending.
   useEffect(() => () => { stop.current?.abort(); }, []);
-  const active = useRef<Mailer | null>(null);
-  useEffect(() => { active.current = mailer; }, [mailer]);
-  useEffect(() => () => active.current?.signOut(), []);
+
+  const accounts = store.accounts.map((a) => ({ ...a, key: accountKey(a), live: !!sessions[accountKey(a)] && mailers.some((m) => m.id === a.provider), available: mailers.some((m) => m.id === a.provider) }));
+  const active = accounts.find((a) => a.key === store.active);
+  const mailer = active?.live ? mailers.find((m) => m.id === active.provider) ?? null : null;
+  const token = active ? sessions[active.key]?.token ?? "" : "";
+  const address = active?.address ?? "";
+  const senderName = active?.senderName ?? "";
+
+  const commit = (next: Store) => { setStore(next); keep(() => writeStore(localStorage, next)); };
+  const setSession = (key: string, session: Session | null) => {
+    setSessions((all) => {
+      const next = { ...all };
+      if (session) next[key] = session;
+      else delete next[key];
+      return next;
+    });
+    keep(() => writeSession(sessionStorage, key, session, Date.now()));
+  };
+
+  /** Signs in with a provider, as a new account or to bring a remembered one back. */
+  const signIn = async (choice: Mailer, hint?: string) => {
+    setSigning(hint ? `${choice.id}:${hint}` : choice.id);
+    setNotice("");
+    try {
+      const profile = await choice.signIn(hint);
+      const account: Account = { provider: choice.id, address: profile.address, name: profile.name, senderName: defaultSenderName(profile.name, profile.address) };
+      setSession(accountKey(account), { token: profile.token, expires: profile.expires });
+      commit(remember(store, account));
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Sign-in failed.");
+    } finally {
+      setSigning("");
+    }
+  };
+  /** Switches to a remembered account, signing in again if its pass has run out. */
+  const use = (key: string) => {
+    const account = accounts.find((a) => a.key === key);
+    const provider = account && mailers.find((m) => m.id === account.provider);
+    if (!account || !provider || sending) return;
+    if (account.live) commit(choose(store, key));
+    else void signIn(provider, account.address);
+  };
+  const signOut = (key = store.active) => {
+    const account = accounts.find((a) => a.key === key);
+    const provider = account && mailers.find((m) => m.id === account.provider);
+    if (account && provider && sessions[key]) provider.signOut(sessions[key].token);
+    setSession(key, null);
+  };
+  const remove = (key: string) => {
+    signOut(key);
+    commit(forget(store, key));
+  };
+  const setSenderName = (name: string) => { if (active) commit(rename(store, active.key, name)); };
 
   const recipients = useMemo(() => pages.map((page, id) => ({ id, page, to: (page.row[column] ?? "").trim() })), [pages, column]);
   const valid = recipients.filter((r) => isEmail(r.to));
   const invalid = recipients.filter((r) => !isEmail(r.to));
   const unknown = unknownFields([subject, toText(body)], headers);
 
+  const from = { name: senderName, address };
   const message = async (r: (typeof recipients)[number], to = r.to) => {
     const html = fillHtml(body, r.page.row, headers);
     return {
+      from,
       to,
       subject: oneLine(fill(subject, r.page.row, headers)),
       text: toText(html),
@@ -58,21 +119,10 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
       attachment: { name: attachmentName(fileName, r.page.name), bytes: await buildPdf([r.page], headers, fonts) },
     };
   };
-  const preview = valid[0] && { to: valid[0].to, subject: oneLine(fill(subject, valid[0].page.row, headers)), html: fillHtml(body, valid[0].page.row, headers), file: attachmentName(fileName, valid[0].page.name) };
-
-  const signIn = async (choice: Mailer) => {
-    setSigning(choice.id);
-    setNotice("");
-    try {
-      setAddress(await choice.signIn());
-      setMailer(choice);
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Sign-in failed.");
-    } finally {
-      setSigning("");
-    }
+  const preview = valid[0] && {
+    from: senderName.trim() ? `${senderName.trim()} <${address || "you@example.com"}>` : address || "you@example.com",
+    to: valid[0].to, subject: oneLine(fill(subject, valid[0].page.row, headers)), html: fillHtml(body, valid[0].page.row, headers), file: attachmentName(fileName, valid[0].page.name),
   };
-  const signOut = () => { mailer?.signOut(); setMailer(null); setAddress(""); };
 
   const run = async (jobs: Job[]) => {
     if (!mailer || sending || !jobs.length) return;
@@ -83,8 +133,8 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
     setBatch(jobs.map((j) => j.id));
     setResults((all) => { const next = new Map(all); for (const j of jobs) next.delete(j.id); return next; });
     try {
-      const outcome = await sendAll(mailer, jobs, { signal: control.signal, onResult: (r) => setResults((all) => new Map(all).set(r.id, r)) });
-      if (outcome === "expired") { signOut(); setNotice("Your sign-in ran out. Sign in again, then retry the ones that failed."); }
+      const outcome = await sendAll(mailer, token, jobs, { signal: control.signal, onResult: (r) => setResults((all) => new Map(all).set(r.id, r)) });
+      if (outcome === "expired") { setSession(store.active, null); setNotice("Your sign-in ran out. Sign in again, then retry the ones that failed."); }
       if (outcome === "cancelled") setNotice("Stopped. The rest were not sent.");
     } catch (e) {
       onError(e);
@@ -99,7 +149,7 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   const sent = recipients.filter((r) => results.get(r.id)?.status === "sent");
 
   return {
-    headers, batch, mailers, mailer, address, signing, notice, signIn, signOut,
+    headers, batch, mailers, mailer, accounts, active, address, senderName, setSenderName, signing, notice, signIn, use, signOut, remove,
     column, setColumn, subject, setSubject, body, setBody,
     recipients, valid, invalid, unknown, preview, results, sending, sent, failed, pending,
     sendAll: () => run(pending.map(job)),
@@ -110,7 +160,7 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
       setSending(true);
       setNotice("");
       try {
-        await mailer.send(await message(valid[0], address));
+        await mailer.send(await message(valid[0], address), token);
         setNotice(`A test for ${valid[0].page.name} was sent to ${address}.`);
       } catch (e) {
         setNotice(e instanceof Error ? e.message : "The test could not be sent.");

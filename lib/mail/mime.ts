@@ -26,7 +26,16 @@ export function encodeHeader(text: string) {
   return words.map((w) => `=?UTF-8?B?${base64(encoder.encode(w))}?=`).join("\r\n ");
 }
 
+/** "Name" <address> for a header, with a name that is not plain ASCII sent as an encoded word. A name can never carry a line break or a second address. */
+export function formatAddress(name: string, address: string) {
+  const clean = name.replace(/[\u0000-\u001f\u007f\u2028\u2029<>]/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return address;
+  if (/^[\x20-\x7e]*$/.test(clean)) return `"${clean.replace(/(["\\])/g, "\\$1")}" <${address}>`;
+  return `${encodeHeader(clean)} <${address}>`;
+}
+
 export interface MimeMessage {
+  from: { name: string; address: string };
   to: string;
   subject: string;
   text: string;
@@ -35,10 +44,11 @@ export interface MimeMessage {
 }
 
 /** A message in two forms (text and formatted) with one PDF attached, as the raw lines Gmail expects. Every part is ASCII. */
-export function buildMime({ to, subject, text, html, attachment }: MimeMessage, boundary = `certipie-${Math.random().toString(36).slice(2)}`) {
+export function buildMime({ from, to, subject, text, html, attachment }: MimeMessage, boundary = `certipie-${Math.random().toString(36).slice(2)}`) {
   const ascii = attachment.name.replace(/[^\x20-\x7e]|["\\]/g, "_");
   const encoded = encodeURIComponent(attachment.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return [
+    `From: ${formatAddress(from.name, from.address)}`,
     `To: ${to}`,
     `Subject: ${encodeHeader(subject)}`,
     "MIME-Version: 1.0",

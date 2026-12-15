@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildMime, encodeHeader } from "./mail/mime.ts";
+import { accountKey, choose, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account } from "./mail/accounts.ts";
+import { buildMime, encodeHeader, formatAddress } from "./mail/mime.ts";
 import { asHtml, fillHtml, sanitize, toEmail, toText } from "./mail/rich.ts";
 import { sendAll } from "./mail/send.ts";
 import { attachmentName, defaultMessage, fill, findEmailColumn, isEmail, oneLine, unknownFields } from "./mail/template.ts";
@@ -19,8 +20,8 @@ test("encodes accented and long subjects without splitting a character", () => {
 
 test("builds a message with a readable body and an intact PDF", () => {
   const bytes = new Uint8Array(Array.from({ length: 5000 }, (_, i) => i % 256));
-  const raw = buildMime({ to: "ana@example.com", subject: "Hi Zoë", text: "Line one\nLine two é", html: "<p>Line one</p><p>Line two é</p>", attachment: { name: "Ñandú – Zoë.pdf", bytes } }, "B");
-  assert.match(raw, /^To: ana@example\.com\r\nSubject: =\?UTF-8\?B\?/);
+  const raw = buildMime({ from: { name: "Zoë Ñandú", address: "me@example.com" }, to: "ana@example.com", subject: "Hi Zoë", text: "Line one\nLine two é", html: "<p>Line one</p><p>Line two é</p>", attachment: { name: "Ñandú – Zoë.pdf", bytes } }, "B");
+  assert.match(raw, /^From: =\?UTF-8\?B\?[^\r]*\?= <me@example\.com>\r\nTo: ana@example\.com\r\nSubject: =\?UTF-8\?B\?/);
   assert.ok(raw.endsWith("--B--\r\n"));
   assert.ok(/^[\x00-\x7f]*$/.test(raw), "every line is ASCII");
   for (const line of raw.split("\r\n")) assert.ok(line.length <= 200);
@@ -62,13 +63,13 @@ test("names each attachment after the shared name and the person", () => {
   assert.equal(attachmentName("", ""), "certificate.pdf");
 });
 
-const mailer = (send: Mailer["send"]): Mailer => ({ id: "t", label: "t", signIn: async () => "me@example.com", send, signOut() {} });
-const jobs = (n: number): Job[] => Array.from({ length: n }, (_, i) => ({ id: i, name: `P${i}`, message: async () => ({ to: `p${i}@x.co`, subject: "s", text: "b", html: "<p>b</p>", attachment: { name: "a.pdf", bytes: new Uint8Array() } }) }));
+const mailer = (send: Mailer["send"]): Mailer => ({ id: "t", label: "t", signIn: async () => ({ address: "me@example.com", name: "Me", token: "t", expires: 0 }), send, signOut() {} });
+const jobs = (n: number): Job[] => Array.from({ length: n }, (_, i) => ({ id: i, name: `P${i}`, message: async () => ({ from: { name: "Me", address: "me@example.com" }, to: `p${i}@x.co`, subject: "s", text: "b", html: "<p>b</p>", attachment: { name: "a.pdf", bytes: new Uint8Array() } }) }));
 
 test("sends one at a time and records what failed", async () => {
   const seen: string[] = [];
   const results: Result[] = [];
-  const outcome = await sendAll(mailer(async (m) => { seen.push(m.to); if (m.to === "p1@x.co") throw new Error("refused"); }), jobs(3), { delay: 0, onResult: (r) => results.push(r) });
+  const outcome = await sendAll(mailer(async (m) => { seen.push(m.to); if (m.to === "p1@x.co") throw new Error("refused"); }), "t", jobs(3), { delay: 0, onResult: (r) => results.push(r) });
   assert.equal(outcome, "done");
   assert.deepEqual(seen, ["p0@x.co", "p1@x.co", "p2@x.co"]);
   assert.deepEqual(results.map((r) => r.status), ["sent", "failed", "sent"]);
@@ -78,12 +79,12 @@ test("sends one at a time and records what failed", async () => {
 test("stops when cancelled, and when signing in again is needed", async () => {
   const stop = new AbortController();
   let sent = 0;
-  const cancelled = await sendAll(mailer(async () => { if (++sent === 2) stop.abort(); }), jobs(5), { delay: 0, signal: stop.signal, onResult: () => {} });
+  const cancelled = await sendAll(mailer(async () => { if (++sent === 2) stop.abort(); }), "t", jobs(5), { delay: 0, signal: stop.signal, onResult: () => {} });
   assert.equal(cancelled, "cancelled");
   assert.equal(sent, 2);
 
   const results: Result[] = [];
-  const expired = await sendAll(mailer(async () => { throw new MailError("ran out", true); }), jobs(4), { delay: 0, onResult: (r) => results.push(r) });
+  const expired = await sendAll(mailer(async () => { throw new MailError("ran out", true); }), "t", jobs(4), { delay: 0, onResult: (r) => results.push(r) });
   assert.equal(expired, "expired");
   assert.equal(results.length, 1);
 });
@@ -127,4 +128,54 @@ test("turns older plain-text messages into paragraphs and styles the email for m
   assert.match(email, /<a style="color:#1a56c7" href="https:\/\/x\.co"/);
   assert.doesNotMatch(email, /script|bad\(\)/);
   assert.match(email, /^<!doctype html><html><body><div style="font-family:Arial/);
+});
+
+test("writes the sender's name into the From line without letting it break the header", () => {
+  assert.equal(formatAddress("", "me@example.com"), "me@example.com");
+  assert.equal(formatAddress("Ana Reyes", "me@example.com"), '"Ana Reyes" <me@example.com>');
+  assert.equal(formatAddress('Ana "AR" \\ Reyes', "me@example.com"), '"Ana \\"AR\\" \\\\ Reyes" <me@example.com>');
+  assert.equal(formatAddress("Ana\r\nBcc: x@y.co <z@y.co>", "me@example.com"), '"Ana Bcc: x@y.co z@y.co" <me@example.com>');
+  assert.match(formatAddress("Zoë", "me@example.com"), /^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?= <me@example\.com>$/);
+});
+
+const memory = () => {
+  const data = new Map<string, string>();
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+};
+const ana: Account = { provider: "google", address: "Ana@Example.com", name: "Ana Reyes", senderName: "Ana Reyes" };
+const lim: Account = { provider: "microsoft", address: "lim@work.example", name: "Lim", senderName: "Lim" };
+
+test("remembers accounts, keeps the sender name chosen, and forgets them", () => {
+  let store = remember({ accounts: [], active: "" }, ana);
+  store = remember(store, lim);
+  assert.equal(store.accounts.length, 2);
+  assert.equal(store.active, accountKey(lim));
+  store = rename(store, accountKey(ana), "Registrar's Office");
+  // Signing in again refreshes the profile name but not the sender name.
+  store = remember(store, { ...ana, name: "Ana R.", senderName: "Ana R." });
+  assert.equal(store.accounts.length, 2);
+  assert.equal(store.accounts.find((a) => accountKey(a) === accountKey(ana))?.senderName, "Registrar's Office");
+  assert.equal(accountKey(ana), "google:ana@example.com");
+  assert.equal(choose(store, "nobody").active, accountKey(ana));
+  store = forget(store, accountKey(ana));
+  assert.deepEqual(store.accounts.map((a) => a.address), ["lim@work.example"]);
+  assert.equal(store.active, "");
+});
+
+test("keeps accounts on the device and passes only for as long as they last", () => {
+  const local = memory();
+  const tab = memory();
+  writeStore(local, remember({ accounts: [], active: "" }, ana));
+  assert.equal(readStore(local).active, accountKey(ana));
+  local.setItem("certi.accounts.v1", "not json");
+  assert.deepEqual(readStore(local), { accounts: [], active: "" });
+
+  const key = accountKey(ana);
+  writeSession(tab, key, { token: "abc", expires: 10_000_000 }, 1_000);
+  writeSession(tab, "x:old", { token: "old", expires: 5_000 }, 1_000);
+  assert.deepEqual(Object.keys(readSessions(tab, 2_000)), [key]);
+  assert.deepEqual(readSessions(tab, 10_000_000 - 30_000), {});
+  writeSession(tab, key, null, 2_000);
+  assert.deepEqual(readSessions(tab, 2_000), {});
+  assert.ok(!(tab.getItem("certi.session.v1") ?? "").includes("abc"));
 });

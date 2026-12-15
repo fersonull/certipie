@@ -1,13 +1,13 @@
 import { buildMime, toBase64Url } from "./mime.ts";
 import { MailError, type Mailer, type Outgoing } from "./types.ts";
 
-interface TokenResponse { access_token?: string; error?: string; error_description?: string }
+interface TokenResponse { access_token?: string; expires_in?: number | string; error?: string; error_description?: string }
 interface TokenClient { requestAccessToken(options?: { prompt?: string }): void }
 interface Google {
-  accounts: { oauth2: { initTokenClient(config: { client_id: string; scope: string; callback: (r: TokenResponse) => void; error_callback: (e: { type: string }) => void }): TokenClient; revoke(token: string): void } };
+  accounts: { oauth2: { initTokenClient(config: { client_id: string; scope: string; hint?: string; callback: (r: TokenResponse) => void; error_callback: (e: { type: string }) => void }): TokenClient; revoke(token: string): void } };
 }
 
-const SCOPE = "https://www.googleapis.com/auth/gmail.send email";
+const SCOPE = "https://www.googleapis.com/auth/gmail.send email profile";
 
 let loading: Promise<Google> | undefined;
 function library() {
@@ -24,25 +24,32 @@ function library() {
 
 /** Sends through the signed-in person's own Gmail, straight from this browser. */
 export function gmail(clientId: string): Mailer {
-  let token = "";
   return {
     id: "google",
     label: "Google",
-    async signIn() {
+    async signIn(hint) {
       const google = await library();
-      token = await new Promise<string>((resolve, reject) => {
+      const granted = await new Promise<TokenResponse>((resolve, reject) => {
         google.accounts.oauth2.initTokenClient({
           client_id: clientId,
           scope: SCOPE,
-          callback: (r) => (r.access_token ? resolve(r.access_token) : reject(new MailError(r.error_description || r.error || "Google sign-in failed."))),
+          hint,
+          callback: (r) => (r.access_token ? resolve(r) : reject(new MailError(r.error_description || r.error || "Google sign-in failed."))),
           error_callback: (e) => reject(new MailError(e.type === "popup_closed" ? "The sign-in window was closed." : "Google sign-in failed.")),
         }).requestAccessToken();
       });
+      const token = granted.access_token!;
       const profile = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${token}` } });
       if (!profile.ok) throw new MailError("Google signed you in but did not share your address.");
-      return ((await profile.json()) as { email: string }).email;
+      const { email, name } = (await profile.json()) as { email: string; name?: string };
+      // Google allows one account per sign-in; asking for another when a hint was given means the wrong one was chosen.
+      if (hint && email.toLowerCase() !== hint.toLowerCase()) {
+        google.accounts.oauth2.revoke(token);
+        throw new MailError(`You signed in as ${email}, not ${hint}. Try again with ${hint}.`);
+      }
+      return { address: email, name: name ?? "", token, expires: Date.now() + (Number(granted.expires_in) || 3600) * 1000 };
     },
-    async send(message: Outgoing) {
+    async send(message: Outgoing, token: string) {
       if (!token) throw new MailError("Sign in first.", true);
       const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
         method: "POST",
@@ -54,9 +61,8 @@ export function gmail(clientId: string): Mailer {
       const reason = ((await response.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message;
       throw new MailError(response.status === 429 ? "Google says too many emails were sent. Wait a while, then retry." : reason || `Google refused it (${response.status}).`);
     },
-    signOut() {
+    signOut(token) {
       if (token) void library().then((g) => g.accounts.oauth2.revoke(token));
-      token = "";
     },
   };
 }

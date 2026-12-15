@@ -7,7 +7,7 @@ function practice(): Mailer {
   return {
     id: "practice",
     label: "Practice (nothing is sent)",
-    signIn: async () => "you@example.test",
+    signIn: async () => ({ address: "you@example.test", name: "Practice Sender", token: "practice", expires: Date.now() + 3_600_000 }),
     async send(message: Outgoing) {
       await new Promise((r) => setTimeout(r, 120));
       if (message.to.includes("fail")) throw new Error("The server refused this address.");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, LogOut, Mail as MailIcon, RotateCcw, Send, Square } from "lucide-react";
+import { Download, LogOut, RotateCcw, Send, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { Select } from "@/components/arc/select/select";
@@ -29,17 +29,39 @@ export function MailFields({ mail }: { mail: Mail }) {
     <>
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>Send from</h3>
+        {mail.accounts.length > 0 && (
+          <ul className={styles.accounts}>
+            {mail.accounts.map((a) => (
+              <li key={a.key} data-active={a.key === mail.active?.key || undefined}>
+                <button type="button" className={styles.accountPick} aria-pressed={a.key === mail.active?.key} disabled={mail.sending || !a.available || !!signing} onClick={() => mail.use(a.key)}>
+                  <span className={styles.avatar} aria-hidden="true">{(a.senderName || a.address).charAt(0).toUpperCase()}</span>
+                  <span className={styles.accountText}>
+                    <strong>{a.senderName || a.address}</strong>
+                    <small>{a.address} · {mailers.find((m) => m.id === a.provider)?.label ?? a.provider} · {signing === `${a.provider}:${a.address}` ? "Signing in…" : !a.available ? "Not set up on this site" : a.live ? "Signed in" : "Sign in again"}</small>
+                  </span>
+                </button>
+                <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${a.address}`} disabled={mail.sending} onClick={() => mail.remove(a.key)}><Trash2 size={14} /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
         {mailer ? (
-          <div className={styles.account}>
-            <p><MailIcon size={16} /> <span>Sending as <strong>{address}</strong></span></p>
-            <Button type="button" variant="ghost" size="sm" disabled={mail.sending} onClick={mail.signOut}><LogOut size={14} /> Sign out</Button>
-          </div>
-        ) : mailers.length ? (
+          <>
+            <Input label="Sender name" value={mail.senderName} onChange={(e) => mail.setSenderName(e.target.value)} disabled={mail.sending}
+              description={`People see ${mail.senderName.trim() ? `"${mail.senderName.trim()}" next to ` : ""}${address}. It is saved for this account.`} />
+            <div>
+              <Button type="button" variant="ghost" size="sm" disabled={mail.sending} onClick={() => mail.signOut()}><LogOut size={14} /> Sign out of {address}</Button>
+            </div>
+          </>
+        ) : mail.active ? (
+          <p className={styles.note}>Choose {mail.active.address} above to sign in again, or add another account.</p>
+        ) : null}
+        {mailers.length ? (
           <div className={styles.signin}>
-            <p className={styles.note}>Sign in to the account the emails should come from. Your files go straight from this browser to your provider, not through us.</p>
+            {!mail.accounts.length && <p className={styles.note}>Sign in to the account the emails should come from. Your files go straight from this browser to your provider, not through us.</p>}
             {mailers.map((m) => (
-              <Button key={m.id} type="button" variant="secondary" loading={signing === m.id} disabled={!!signing} onClick={() => mail.signIn(m)}>
-                {m.id === "practice" ? m.label : `Sign in with ${m.label}`}
+              <Button key={m.id} type="button" variant="secondary" loading={signing === m.id} disabled={!!signing || mail.sending} onClick={() => mail.signIn(m)}>
+                {m.id === "practice" ? m.label : mail.accounts.length ? `Add another ${m.label} account` : `Sign in with ${m.label}`}
               </Button>
             ))}
           </div>
@@ -97,6 +119,7 @@ export function MailPreview({ mail }: { mail: Mail }) {
       <h3 className={styles.blockTitle}>What the first person gets</h3>
       <div className={styles.letter} aria-label="Preview of the first email">
         <dl>
+          <div><dt>From</dt><dd>{mail.preview.from}</dd></div>
           <div><dt>To</dt><dd>{mail.preview.to}</dd></div>
           <div><dt>Subject</dt><dd>{mail.preview.subject}</dd></div>
           <div><dt>Attached</dt><dd>{mail.preview.file}</dd></div>
