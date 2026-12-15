@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Download, LogOut, RotateCcw, Send, Square, Trash2 } from "lucide-react";
+import { Download, ExternalLink, FolderOpen, LogOut, RotateCcw, Send, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { Select } from "@/components/arc/select/select";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { RichText } from "./RichText";
 import type { Mail } from "./useMail";
 import styles from "./editor.module.css";
@@ -13,7 +14,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** Who it is sent from, to whom, and what it says. */
 export function MailFields({ mail }: { mail: Mail }) {
-  const { mailers, mailer, address, signing, notice } = mail;
+  const { mailers, mailer, address, signing, notice, drive } = mail;
   const done = mail.sent.length + mail.failed.length;
 
   const saveCsv = () => {
@@ -90,6 +91,32 @@ export function MailFields({ mail }: { mail: Mail }) {
           error={mail.unknown.length ? `No column matches ${mail.unknown.map((u) => `{{ ${u} }}`).join(", ")}.` : undefined} />
       </section>
 
+      {mailer?.drive && (
+        <section className={styles.block}>
+          <h3 className={styles.blockTitle}>Keep a copy</h3>
+          <SegmentedControl label="Save each certificate to Google Drive" fullWidth value={drive.on ? "drive" : "off"}
+            onValueChange={(v) => { if (!mail.sending && !drive.connecting) void drive.set(v === "drive"); }}
+            options={[{ value: "off", label: "Don't save" }, { value: "drive", label: "Save to Google Drive" }]} />
+          {drive.on && (
+            <>
+              {!drive.live && (
+                <>
+                  <p className={styles.note}>Google Drive is not connected in this tab. Connect it again to save copies.</p>
+                  <div><Button type="button" variant="secondary" size="sm" loading={drive.connecting} disabled={mail.sending} onClick={drive.connect}>Connect Google Drive</Button></div>
+                </>
+              )}
+              <div className={styles.folderRow}>
+                <span className={styles.folderName}><FolderOpen size={16} aria-hidden="true" /><span><small>Save into</small><strong>{drive.parent?.name ?? "My Drive"}</strong></span></span>
+                {drive.canPick && <Button type="button" variant="secondary" size="sm" disabled={mail.sending || drive.connecting} onClick={() => void drive.pick()}>{drive.parent ? "Change folder" : "Choose folder"}</Button>}
+                {drive.parent && <Button type="button" variant="ghost" size="sm" disabled={mail.sending} onClick={drive.useMyDrive}>Use My Drive</Button>}
+              </div>
+              <Input label="Subfolder name" value={drive.subfolder} placeholder={drive.auto} onChange={(e) => drive.setSubfolder(e.target.value)} disabled={mail.sending}
+                description="A new subfolder with this name is made for each send, with every certificate and a results list inside. This app can only see the folder you pick and what it makes, not the rest of your Drive." />
+            </>
+          )}
+        </section>
+      )}
+
       {(notice || done > 0) && (
         <section className={styles.block} aria-live="polite">
           {notice && <p className={styles.notice} role="status">{notice}</p>}
@@ -99,7 +126,19 @@ export function MailFields({ mail }: { mail: Mail }) {
               {mail.failed.length > 0 && (
                 <ul>{mail.failed.map((r) => <li key={r.id}><b>{r.page.name}</b> {mail.results.get(r.id)?.error}</li>)}</ul>
               )}
+              {drive.on && mail.sent.length > 0 && (
+                <>
+                  <p>
+                    <strong>{mail.copied.length} of {mail.sent.length} saved to Google Drive</strong>
+                    {drive.folder?.link && <> · <a href={drive.folder.link} target="_blank" rel="noopener noreferrer">Open folder <ExternalLink size={12} aria-hidden="true" /></a></>}
+                  </p>
+                  {mail.uncopied.length > 0 && (
+                    <ul>{mail.uncopied.map((r) => <li key={r.id}><b>{r.page.name}</b> {mail.results.get(r.id)?.saveError ?? "was not saved to Drive."}</li>)}</ul>
+                  )}
+                </>
+              )}
               <div className={styles.pair}>
+                {drive.on && mail.uncopied.length > 0 && <Button type="button" size="sm" variant="secondary" disabled={mail.sending || !drive.live} onClick={() => void mail.saveMissing()}><FolderOpen size={14} /> Save missing copies</Button>}
                 {mail.failed.length > 0 && <Button type="button" size="sm" variant="secondary" disabled={mail.sending || !mailer} onClick={mail.retry}><RotateCcw size={14} /> Retry failed</Button>}
                 <Button type="button" size="sm" variant="secondary" onClick={saveCsv}><Download size={14} /> Results as CSV</Button>
               </div>
@@ -134,13 +173,15 @@ export function MailPreview({ mail }: { mail: Mail }) {
 export function MailActions({ mail }: { mail: Mail }) {
   const [asking, setAsking] = useState(false);
   const count = mail.pending.length;
-  const ready = !!mail.mailer && count > 0 && !mail.unknown.length && !!mail.subject.trim();
+  const driveReady = !mail.drive.on || mail.drive.live;
+  const ready = !!mail.mailer && count > 0 && !mail.unknown.length && !!mail.subject.trim() && driveReady;
+  const where = mail.drive.parent?.name ?? "My Drive";
 
   if (mail.sending) {
     const done = mail.batch.filter((id) => mail.results.has(id)).length;
     return (
       <div className={styles.handout}>
-        <p className={styles.footText} role="status">Sending… {done} of {mail.batch.length}</p>
+        <p className={styles.footText} role="status">{mail.copying ? "Saving copies to Google Drive…" : `Sending… ${done} of ${mail.batch.length}${mail.drive.on ? ", saving a copy of each" : ""}`}</p>
         <Button type="button" variant="secondary" onClick={mail.stop}><Square size={14} /> Stop</Button>
       </div>
     );
@@ -148,7 +189,7 @@ export function MailActions({ mail }: { mail: Mail }) {
   if (asking) {
     return (
       <div className={styles.handout}>
-        <p className={styles.footText}>This sends {plural(count, "email")} from {mail.address}. It cannot be undone.</p>
+        <p className={styles.footText}>This sends {plural(count, "email")} from {mail.address}{mail.drive.on && <>, and saves a copy of each in a new folder inside {where} on your Google Drive</>}. The emails cannot be unsent.</p>
         <div className={styles.footButtons}>
           <Button type="button" variant="secondary" onClick={() => setAsking(false)}>Back</Button>
           <Button type="button" onClick={() => { setAsking(false); mail.sendAll(); }}><Send size={16} /> Yes, send {count}</Button>
@@ -158,7 +199,7 @@ export function MailActions({ mail }: { mail: Mail }) {
   }
   return (
     <div className={styles.handout}>
-      <p className={styles.footText}>{!mail.mailer ? "Sign in to send." : !mail.column ? "Choose the email column." : mail.unknown.length ? "Fix the unknown fields first." : count ? "Send yourself a test first." : "Nothing left to send."}</p>
+      <p className={styles.footText}>{!mail.mailer ? "Sign in to send." : !mail.column ? "Choose the email column." : mail.unknown.length ? "Fix the unknown fields first." : !driveReady ? "Connect Google Drive, or turn off saving copies." : count ? "Send yourself a test first." : "Nothing left to send."}</p>
       <div className={styles.footButtons}>
         <Button type="button" variant="secondary" disabled={!mail.mailer || !mail.valid.length || !!mail.unknown.length} onClick={mail.test}>Send test to me</Button>
         <Button type="button" disabled={!ready} onClick={() => setAsking(true)}><Send size={16} /> Send {plural(count, "email")}</Button>

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountKey, choose, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account } from "./mail/accounts.ts";
+import { accountKey, choose, driveKey, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account } from "./mail/accounts.ts";
+import { folderName, multipartBody, resultsFileName } from "./mail/drive.ts";
 import { buildMime, encodeHeader, formatAddress } from "./mail/mime.ts";
+import { resultsCsv } from "./mail/results.ts";
 import { asHtml, fillHtml, sanitize, toEmail, toText } from "./mail/rich.ts";
 import { sendAll } from "./mail/send.ts";
 import { attachmentName, defaultMessage, fill, findEmailColumn, isEmail, oneLine, unknownFields } from "./mail/template.ts";
@@ -178,4 +180,68 @@ test("keeps accounts on the device and passes only for as long as they last", ()
   writeSession(tab, key, null, 2_000);
   assert.deepEqual(readSessions(tab, 2_000), {});
   assert.ok(!(tab.getItem("certi.session.v1") ?? "").includes("abc"));
+});
+
+test("builds a Drive upload body that carries the PDF's bytes untouched", () => {
+  const pdf = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const body = multipartBody({ name: "Zoë.pdf", parents: ["f1"] }, pdf, "application/pdf", "B0UND");
+  const text = new TextDecoder("latin1").decode(body);
+  assert.ok(text.startsWith('--B0UND\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{"name":"Zoë.pdf","parents":["f1"]}\r\n--B0UND\r\nContent-Type: application/pdf\r\n\r\n'.replace("Zoë", new TextDecoder("latin1").decode(new TextEncoder().encode("Zoë")))));
+  assert.ok(text.endsWith("\r\n--B0UND--"));
+  const start = body.length - "\r\n--B0UND--".length - pdf.length;
+  assert.deepEqual([...body.slice(start, start + pdf.length)], [...pdf]);
+});
+
+test("names the send's folder and results file from the PDF name and the day", () => {
+  const day = new Date(2026, 11, 5, 9, 7);
+  assert.equal(folderName("Ethical Hacking.pdf", day), "Ethical Hacking – 2026-12-05");
+  assert.equal(folderName("a/b:c?.pdf", day), "a b c – 2026-12-05");
+  assert.equal(folderName("", day), "Certificates – 2026-12-05");
+  assert.equal(resultsFileName(day), "Results 2026-12-05 09-07.csv");
+});
+
+test("lists who got what, and whether the copy reached Drive", () => {
+  const rows = [
+    { name: "Ana", to: "ana@x.co", valid: true, result: { id: 0, name: "Ana", to: "ana@x.co", status: "sent" as const, saved: "yes" as const } },
+    { name: "Bo", to: "bo@x.co", valid: true, result: { id: 1, name: "Bo", to: "bo@x.co", status: "sent" as const, saved: "no" as const, saveError: "Drive is full" } },
+    { name: "Cy", to: "cy@x.co", valid: true, result: { id: 2, name: "Cy", to: "cy@x.co", status: "failed" as const, error: "refused" } },
+    { name: "=Di", to: "", valid: false },
+  ];
+  const lines = resultsCsv(rows, true).split("\r\n");
+  assert.equal(lines[0], "Name,Email,Status,Reason,Saved to Drive");
+  assert.equal(lines[1], '"Ana","ana@x.co","sent","","yes"');
+  assert.equal(lines[2], '"Bo","bo@x.co","sent","","no: Drive is full"');
+  assert.equal(lines[3], '"Cy","cy@x.co","failed","refused",""');
+  assert.equal(lines[4], '"\'=Di","","no valid email","",""');
+  assert.equal(resultsCsv(rows.slice(0, 1), false).split("\r\n")[0], "Name,Email,Status,Reason");
+});
+
+test("saves a copy only after an email went, and a failed copy never fails the email", async () => {
+  const copied: string[] = [];
+  const results: Result[] = [];
+  const outcome = await sendAll(mailer(async (m) => { if (m.to === "p1@x.co") throw new Error("refused"); }), "t", jobs(4), {
+    delay: 0,
+    afterSend: async (m) => { if (m.to === "p2@x.co") throw new MailError("Drive is full"); copied.push(m.to); },
+    onResult: (r) => results.push(r),
+  });
+  assert.equal(outcome, "done");
+  assert.deepEqual(copied, ["p0@x.co", "p3@x.co"]);
+  assert.deepEqual(results.map((r) => [r.status, r.saved, r.saveError]), [["sent", "yes", undefined], ["failed", undefined, undefined], ["sent", "no", "Drive is full"], ["sent", "yes", undefined]]);
+});
+
+test("without a copy step, nothing is marked as saved", async () => {
+  const results: Result[] = [];
+  await sendAll(mailer(async () => {}), "t", jobs(2), { delay: 0, onResult: (r) => results.push(r) });
+  assert.deepEqual(results.map((r) => r.saved), [undefined, undefined]);
+});
+
+test("keeps the pass for Drive beside the one for sending, and drops it the same way", () => {
+  const tab = memory();
+  const key = accountKey(ana);
+  assert.equal(driveKey(key), "google:ana@example.com#drive");
+  writeSession(tab, key, { token: "mail", expires: 10_000_000 }, 1_000);
+  writeSession(tab, driveKey(key), { token: "drive", expires: 10_000_000 }, 1_000);
+  assert.deepEqual(Object.keys(readSessions(tab, 2_000)).sort(), [key, driveKey(key)].sort());
+  writeSession(tab, driveKey(key), null, 2_000);
+  assert.deepEqual(Object.keys(readSessions(tab, 2_000)), [key]);
 });

@@ -2,18 +2,21 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FontInfo } from "@/lib/fonts";
-import { accountKey, choose, defaultSenderName, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account, type Session, type Store } from "@/lib/mail/accounts";
+import { accountKey, choose, defaultSenderName, driveKey, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account, type Session, type Store } from "@/lib/mail/accounts";
+import { folderName, resultsFileName } from "@/lib/mail/drive";
 import { providers } from "@/lib/mail/providers";
+import { resultsCsv } from "@/lib/mail/results";
 import { asHtml, fillHtml, toEmail, toText } from "@/lib/mail/rich";
 import { sendAll } from "@/lib/mail/send";
 import { attachmentName, defaultMessage, fill, findEmailColumn, isEmail, oneLine, unknownFields } from "@/lib/mail/template";
-import type { Job, Mailer, Result } from "@/lib/mail/types";
+import { MailError, type Drive, type Folder, type Job, type Mailer, type Result } from "@/lib/mail/types";
 import { buildPdf } from "@/lib/pdf";
 import type { ReviewPage } from "./GenerateView";
 
 export const MAIL_STORE = "certi.mail.v1";
 
-interface Saved { subject?: string; body?: string; column?: string }
+/** The Drive folder chosen for each account, since a folder one account picked is not reachable by another. */
+interface Saved { subject?: string; body?: string; column?: string; drive?: boolean; parents?: Record<string, { id: string; name: string }>; subfolder?: string }
 const readSaved = (): Saved => {
   try { return JSON.parse(localStorage.getItem(MAIL_STORE) ?? "{}"); } catch { return {}; }
 };
@@ -39,13 +42,23 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   // Text saved before formatting existed is turned into paragraphs.
   const [body, setBody] = useState(() => asHtml(saved.body ?? defaultMessage(headers).body));
   const [results, setResults] = useState<Map<number, Result>>(new Map());
+  const resultsRef = useRef(results);
+  const [driveOn, setDriveOn] = useState(saved.drive === true);
+  const [parents, setParents] = useState<Record<string, Folder>>(() => (saved.parents && typeof saved.parents === "object" ? saved.parents : {}));
+  const [subfolder, setSubfolder] = useState(typeof saved.subfolder === "string" ? saved.subfolder : "");
+  const [folder, setFolder] = useState<Folder | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [copying, setCopying] = useState(false);
+  // The folder made for this send is kept so retries and late copies land in the same place.
+  const folderRef = useRef<Folder | null>(null);
+  const making = useRef<Promise<Folder> | null>(null);
   const [sending, setSending] = useState(false);
   const [batch, setBatch] = useState<number[]>([]);
   const stop = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(MAIL_STORE, JSON.stringify({ subject, body, column }));
-  }, [subject, body, column]);
+    localStorage.setItem(MAIL_STORE, JSON.stringify({ subject, body, column, drive: driveOn, parents, subfolder }));
+  }, [subject, body, column, driveOn, parents, subfolder]);
   // Closing the window ends the sending.
   useEffect(() => () => { stop.current?.abort(); }, []);
 
@@ -55,6 +68,16 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   const token = active ? sessions[active.key]?.token ?? "" : "";
   const address = active?.address ?? "";
   const senderName = active?.senderName ?? "";
+  const driveToken = sessions[driveKey(store.active)]?.token ?? "";
+  const parent = parents[store.active] ?? null;
+  const saving = driveOn && !!mailer?.drive;
+  const autoFolder = folderName(fileName, new Date());
+
+  const putResult = (r: Result) => {
+    resultsRef.current = new Map(resultsRef.current).set(r.id, r);
+    setResults(resultsRef.current);
+  };
+  const dropFolder = () => { folderRef.current = null; making.current = null; setFolder(null); };
 
   const commit = (next: Store) => { setStore(next); keep(() => writeStore(localStorage, next)); };
   const setSession = (key: string, session: Session | null) => {
@@ -87,20 +110,91 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
     const account = accounts.find((a) => a.key === key);
     const provider = account && mailers.find((m) => m.id === account.provider);
     if (!account || !provider || sending) return;
-    if (account.live) commit(choose(store, key));
+    if (account.live) { dropFolder(); commit(choose(store, key)); }
     else void signIn(provider, account.address);
   };
   const signOut = (key = store.active) => {
     const account = accounts.find((a) => a.key === key);
     const provider = account && mailers.find((m) => m.id === account.provider);
     if (account && provider && sessions[key]) provider.signOut(sessions[key].token);
+    if (account && provider && sessions[driveKey(key)]) provider.signOut(sessions[driveKey(key)].token);
     setSession(key, null);
+    setSession(driveKey(key), null);
+    if (key === store.active) dropFolder();
   };
   const remove = (key: string) => {
     signOut(key);
     commit(forget(store, key));
   };
   const setSenderName = (name: string) => { if (active) commit(rename(store, active.key, name)); };
+
+  /** Asks Google for permission to save files, and keeps the short-lived pass for this tab. Returns the pass, or nothing. */
+  const connectDrive = async () => {
+    if (!mailer?.drive || !active || connecting) return "";
+    setConnecting(true);
+    setNotice("");
+    try {
+      const pass = await mailer.drive.connect(active.address);
+      setSession(driveKey(active.key), { token: pass.token, expires: pass.expires });
+      return pass.token;
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Google Drive could not be connected.");
+      return "";
+    } finally {
+      setConnecting(false);
+    }
+  };
+  /** Turning saving on asks for permission first; if that is refused it stays off. */
+  const turnDrive = async (on: boolean) => {
+    if (!on) return setDriveOn(false);
+    if (driveToken || (await connectDrive())) setDriveOn(true);
+  };
+  const setParent = (next: Folder | null) => {
+    setParents((all) => {
+      const rest = { ...all };
+      if (next) rest[store.active] = { id: next.id, name: next.name };
+      else delete rest[store.active];
+      return rest;
+    });
+    dropFolder();
+  };
+  const pickFolder = async () => {
+    const drive = mailer?.drive;
+    if (!drive) return;
+    const pass = driveToken || (await connectDrive());
+    if (!pass) return;
+    try {
+      const chosen = await drive.pickFolder(pass);
+      if (chosen) setParent(chosen);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "The folder picker could not open.");
+    }
+  };
+  /** The folder for this send, made once, inside the chosen folder or at the top of Drive. A folder that cannot be reached is reported and forgotten. */
+  const ensureFolder = (drive: Drive, pass: string) => {
+    if (folderRef.current) return Promise.resolve(folderRef.current);
+    making.current ??= (async () => {
+      try {
+        const made = await drive.createFolder(subfolder.trim() || autoFolder, pass, parent?.id);
+        folderRef.current = made;
+        setFolder(made);
+        return made;
+      } catch (e) {
+        if (e instanceof MailError && e.missing) { setParent(null); setNotice("That Drive folder can no longer be reached. Choose a folder again, then save the missing copies."); }
+        throw e;
+      }
+    })();
+    return making.current;
+  };
+  const upload = async (drive: Drive, pass: string, attachment: { name: string; bytes: Uint8Array }) => {
+    try {
+      await drive.upload({ name: attachment.name, mime: "application/pdf", bytes: attachment.bytes }, (await ensureFolder(drive, pass)).id, pass);
+    } catch (e) {
+      // A pass that ran out is dropped, so the screen asks to connect again instead of failing every later copy.
+      if (e instanceof MailError && e.expired) setSession(driveKey(store.active), null);
+      throw e;
+    }
+  };
 
   const recipients = useMemo(() => pages.map((page, id) => ({ id, page, to: (page.row[column] ?? "").trim() })), [pages, column]);
   const valid = recipients.filter((r) => isEmail(r.to));
@@ -126,14 +220,28 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
 
   const run = async (jobs: Job[]) => {
     if (!mailer || sending || !jobs.length) return;
+    if (driveOn && mailer.drive && !driveToken) {
+      setNotice("Connect Google Drive first, or turn off saving copies.");
+      return;
+    }
+    const drive = saving ? mailer.drive : undefined;
+    making.current = null;
     const control = new AbortController();
     stop.current = control;
     setSending(true);
     setNotice("");
     setBatch(jobs.map((j) => j.id));
-    setResults((all) => { const next = new Map(all); for (const j of jobs) next.delete(j.id); return next; });
+    const cleared = new Map(resultsRef.current);
+    for (const j of jobs) cleared.delete(j.id);
+    resultsRef.current = cleared;
+    setResults(cleared);
     try {
-      const outcome = await sendAll(mailer, token, jobs, { signal: control.signal, onResult: (r) => setResults((all) => new Map(all).set(r.id, r)) });
+      const outcome = await sendAll(mailer, token, jobs, {
+        signal: control.signal,
+        afterSend: drive ? (message) => upload(drive, driveToken, message.attachment) : undefined,
+        onResult: putResult,
+      });
+      if (drive && folderRef.current) await saveSummary(drive, driveToken);
       if (outcome === "expired") { setSession(store.active, null); setNotice("Your sign-in ran out. Sign in again, then retry the ones that failed."); }
       if (outcome === "cancelled") setNotice("Stopped. The rest were not sent.");
     } catch (e) {
@@ -143,15 +251,73 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
     }
   };
 
+  /** The list of who got what, filed beside the certificates. A failure here is told, never hidden. */
+  const saveSummary = async (drive: Drive, pass: string) => {
+    try {
+      await drive.upload({ name: resultsFileName(new Date()), mime: "text/csv", bytes: new TextEncoder().encode(`\ufeff${csvText()}`) }, folderRef.current!.id, pass);
+    } catch (e) {
+      setNotice(`The results file could not be saved to Drive: ${e instanceof Error ? e.message : "unknown error"}`);
+    }
+  };
+  /** Files the certificates that were emailed but did not reach Drive, in the folder already made for this send. */
+  const saveMissing = async () => {
+    const drive = mailer?.drive;
+    if (!drive || !driveToken || sending || copying) return;
+    const todo = recipients.filter((r) => resultsRef.current.get(r.id)?.status === "sent" && resultsRef.current.get(r.id)?.saved !== "yes");
+    if (!todo.length) return;
+    const control = new AbortController();
+    stop.current = control;
+    making.current = null;
+    setCopying(true);
+    setSending(true);
+    setNotice("");
+    try {
+      for (const r of todo) {
+        if (control.signal.aborted) { setNotice("Stopped. The rest were not saved."); break; }
+        const before = resultsRef.current.get(r.id)!;
+        try {
+          await upload(drive, driveToken, (await message(r)).attachment);
+          putResult({ ...before, saved: "yes", saveError: undefined });
+        } catch (e) {
+          putResult({ ...before, saved: "no", saveError: e instanceof Error ? e.message : "Not saved." });
+          if (e instanceof MailError && (e.expired || e.missing)) break;
+        }
+      }
+      if (folderRef.current) await saveSummary(drive, driveToken);
+    } finally {
+      setCopying(false);
+      setSending(false);
+    }
+  };
+
   const job = (r: (typeof recipients)[number]): Job => ({ id: r.id, name: r.page.name, message: () => message(r) });
   const pending = valid.filter((r) => results.get(r.id)?.status !== "sent");
   const failed = recipients.filter((r) => results.get(r.id)?.status === "failed");
   const sent = recipients.filter((r) => results.get(r.id)?.status === "sent");
+  const copied = sent.filter((r) => results.get(r.id)?.saved === "yes");
+  const uncopied = sent.filter((r) => results.get(r.id)?.saved !== "yes");
+  const csvText = () => resultsCsv(recipients.map((r) => ({ name: r.page.name, to: r.to, valid: isEmail(r.to), result: resultsRef.current.get(r.id) })), [...resultsRef.current.values()].some((r) => r.saved !== undefined));
 
   return {
     headers, batch, mailers, mailer, accounts, active, address, senderName, setSenderName, signing, notice, signIn, use, signOut, remove,
     column, setColumn, subject, setSubject, body, setBody,
-    recipients, valid, invalid, unknown, preview, results, sending, sent, failed, pending,
+    recipients, valid, invalid, unknown, preview, results, sending, sent, failed, pending, copied, uncopied, copying, saveMissing,
+    drive: {
+      can: !!mailer?.drive,
+      on: saving,
+      live: !!driveToken,
+      connecting,
+      canPick: !!mailer?.drive?.canPick,
+      parent,
+      folder,
+      subfolder,
+      auto: autoFolder,
+      set: turnDrive,
+      connect: () => void connectDrive(),
+      pick: pickFolder,
+      useMyDrive: () => setParent(null),
+      setSubfolder,
+    },
     sendAll: () => run(pending.map(job)),
     retry: () => run(failed.filter((r) => isEmail(r.to)).map(job)),
     /** The first certificate, to your own address, so you can see exactly what people will get. */
@@ -169,15 +335,8 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
       }
     },
     stop: () => stop.current?.abort(),
-    reset: () => setResults(new Map()),
-    csv: () => {
-      const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
-      const rows = recipients.map((r) => {
-        const result = results.get(r.id);
-        return [r.page.name, r.to, result?.status ?? (isEmail(r.to) ? "not sent" : "no valid email"), result?.error ?? ""].map(cell).join(",");
-      });
-      return ["Name,Email,Status,Reason", ...rows].join("\r\n");
-    },
+    reset: () => { resultsRef.current = new Map(); setResults(resultsRef.current); dropFolder(); },
+    csv: csvText,
   };
 }
 

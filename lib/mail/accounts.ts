@@ -21,6 +21,9 @@ export const SESSIONS_KEY = "certi.session.v1";
 /** A token this close to running out is not worth starting a batch with. */
 const MARGIN = 60_000;
 
+/** Where a signed-in account's pass for saving to Drive is kept, beside its pass for sending. */
+export const driveKey = (key: string) => `${key}#drive`;
+
 export const accountKey = (account: Pick<Account, "provider" | "address">) => `${account.provider}:${account.address.trim().toLowerCase()}`;
 
 const parse = <T>(text: string | null, fallback: T): T => {
