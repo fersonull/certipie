@@ -7,7 +7,7 @@ import { sendAll } from "@/lib/mail/send";
 import { attachmentName, defaultMessage, fill, findEmailColumn, isEmail, oneLine, unknownFields } from "@/lib/mail/template";
 import type { Job, Mailer, Result } from "@/lib/mail/types";
 import { buildPdf } from "@/lib/pdf";
-import type { ReviewPage } from "./GenerateDialog";
+import type { ReviewPage } from "./GenerateView";
 
 export const MAIL_STORE = "certi.mail.v1";
 

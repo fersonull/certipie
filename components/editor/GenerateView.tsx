@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
-import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { NumberField } from "@/components/arc/number-field/number-field";
@@ -16,6 +15,7 @@ import { useMail } from "./useMail";
 import styles from "./editor.module.css";
 
 export interface ReviewPage extends PageJob {
+  slot: string;
   name: string;
   type: string;
 }
@@ -29,27 +29,13 @@ interface Props {
   fileName: string;
   onFileName: (name: string) => void;
   onDownload: (pages: ReviewPage[]) => void;
-  onClose: () => void;
+  /** Tells the page whether emails are going out, so leaving can ask first. */
+  onSending: (sending: boolean) => void;
   onError: (error: unknown) => void;
 }
 
-/** Choose which rows to make, and look at any of them, before downloading. */
-export function GenerateDialog({ open, ...props }: Props & { open: boolean }) {
-  const busy = useRef(false);
-  const close = () => {
-    if (busy.current && !window.confirm("Emails are still being sent. Stop and close?")) return;
-    props.onClose();
-  };
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent title="Generate certificates" description="Choose the rows, then check any of them." className={styles.review}>
-        {open && <Review {...props} sendingRef={busy} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Review({ pages, skipped, headers, fonts, busy, fileName, onFileName, onDownload, onError, sendingRef }: Props & { sendingRef: { current: boolean } }) {
+/** Choose which rows to make, and look at any of them, before handing them out. */
+export function GenerateView({ pages, skipped, headers, fonts, busy, fileName, onFileName, onDownload, onSending, onError }: Props) {
   const [mode, setMode] = useState("download");
   const total = pages.length;
   const [range, setRange] = useState({ from: 1, to: total });
@@ -66,12 +52,12 @@ function Review({ pages, skipped, headers, fonts, busy, fileName, onFileName, on
     let current = true;
     buildPdf([shown], headers, fonts).then((out) => current && setBytes(out)).catch(onError);
     return () => { current = false; };
-    // The page is identified by its row; the other inputs do not change while the dialog is open.
+    // The page is identified by its row; the other inputs do not change while this is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown?.row]);
 
   const mail = useMail(chosen, headers, fonts, fileName, onError);
-  useEffect(() => { sendingRef.current = mail.sending; }, [sendingRef, mail.sending]);
+  useEffect(() => { onSending(mail.sending); }, [onSending, mail.sending]);
 
   const count = (names: string[]) => [...new Set(names)].map((name) => [name, names.filter((n) => n === name).length] as const);
 

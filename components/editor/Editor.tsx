@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Check, Download, Eye, Files, Minimize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, SlidersHorizontal, Tags } from "lucide-react";
 import { BottomSheet } from "@/components/arc/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/arc/button/button";
@@ -10,16 +11,16 @@ import { Drawer, DrawerContent } from "@/components/arc/drawer/drawer";
 import { ToastStack, ToastStackProvider, useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { firstTab, readBook, type Tab } from "@/lib/data";
 import { loadDesign, type Design } from "@/lib/design";
-import { FAMILIES, fontId, measure, missingCharacters, parseFont, pickFont, type Family, type FontInfo, type Style } from "@/lib/fonts";
+import { FAMILIES, fontId, measure, parseFont, pickFont, type Family, type FontInfo, type Style } from "@/lib/fonts";
 import { change, redo, seal, start, undo } from "@/lib/history";
 import { anchorFor } from "@/lib/layout";
 import { buildPdf } from "@/lib/pdf";
+import { findProblem } from "@/lib/problem";
 import { clear, load, save } from "@/lib/store";
 import { MAIL_STORE } from "./useMail";
-import { pdfName, plan, typeKey, typeValues, type Planned, type TypeValue } from "@/lib/templates";
-import { plainText, TAG_DEFAULTS, toRuns, unmatched, upgrade, usableRows, type Row, type Tag } from "@/lib/tags";
+import { plan, typeKey, typeValues, type TypeValue } from "@/lib/templates";
+import { TAG_DEFAULTS, toRuns, unmatched, upgrade, usableRows, type Row, type Tag } from "@/lib/tags";
 import { Canvas, clamp } from "./Canvas";
-import { GenerateDialog, type ReviewPage } from "./GenerateDialog";
 import { PdfPage } from "./PdfPage";
 import { SHORTCUTS, useShortcuts } from "./useShortcuts";
 import { FilesPanel, TagSettings, TagsPanel } from "./panels";
@@ -63,7 +64,7 @@ export default function Editor() {
 }
 
 function Workspace() {
-  const { toast, update, dismiss } = useToastStack();
+  const { toast, dismiss } = useToastStack();
   // The same message again refreshes its toast; different ones stack.
   const [setError] = useState(() => (text: string) => { toast({ id: text, type: "error", title: text }); });
   /** One design per slot. The slot is "" when everyone shares a design. */
@@ -97,9 +98,13 @@ function Workspace() {
   const [fonts, setFonts] = useState<Map<string, FontInfo>>(new Map());
   const [record, setRecord] = useState(0);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const router = useRouter();
+  // Coming back keeps this page as it was, so the button is freed when the address changes.
+  const pathname = usePathname();
+  const [seen, setSeen] = useState(pathname);
+  if (seen !== pathname) { setSeen(pathname); setLeaving(false); }
   const [preview, setPreview] = useState<Uint8Array | null>(null);
-  const [reviewing, setReviewing] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [closed, setClosed] = useState({ left: false, right: false });
   const [full, setFull] = useState(false);
@@ -107,7 +112,6 @@ function Workspace() {
   const clip = useRef<Tag | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(false);
-  const [fileName, setFileName] = useState("");
   const [clearing, setClearing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [ownFiles, setOwnFiles] = useState<SavedFont[]>([]);
@@ -169,7 +173,6 @@ function Workspace() {
       setHistory(start(Object.fromEntries(Object.entries(slots).map(([key, saved]) => [key, clean(saved)]))));
       setClosed({ left: !!ui.left, right: !!ui.right });
       setPicked(ui.picked ?? "");
-      setFileName(ui.fileName ?? "");
     } catch { /* A damaged or blocked store just means starting fresh. */ }
     setReady(true);
   };
@@ -191,9 +194,11 @@ function Workspace() {
     if (!ready) return;
     try {
       localStorage.setItem(STORE, JSON.stringify({ column: chosenColumn, slots: history.present }));
-      localStorage.setItem(UI_STORE, JSON.stringify({ ...closed, picked, fileName }));
+      // The PDF name belongs to the generate page, so it is kept as it is.
+      const ui = JSON.parse(localStorage.getItem(UI_STORE) ?? "{}");
+      localStorage.setItem(UI_STORE, JSON.stringify({ ...ui, ...closed, picked }));
     } catch { /* Storage can be unavailable in private windows. */ }
-  }, [ready, history.present, chosenColumn, closed, picked, fileName]);
+  }, [ready, history.present, chosenColumn, closed, picked]);
 
   // Files are too large for localStorage, so they go to IndexedDB.
   const [keep] = useState(() => (key: string, value: unknown) => {
@@ -318,7 +323,6 @@ function Workspace() {
     setOwnFiles([]);
     setColumn("");
     setPicked("");
-    setFileName("");
     setSelected(null);
     setRecord(0);
     setHistory(start<Slots>({}));
@@ -362,63 +366,24 @@ function Workspace() {
     setRecord(rows.reduce((best, row, i) => (length(row) > length(rows[best]) ? i : best), 0));
   };
 
-  /** Everything that would make these certificates come out wrong. */
-  const problem = (pages: Planned[]) => {
-    for (const { row, slot: key } of pages) {
-      const own = history.present[key] ?? [];
-      const of = column ? ` to the ${values.find((v) => v.key === key)?.label} design` : " to the design";
-      if (!own.length) return `Add at least one tag${of}.`;
-      const loose = unmatched(own, headers);
-      if (loose.length) return `No column matches ${loose.map((p) => `{{ ${p} }}`).join(", ")}. Select the tag and pick a column.`;
-      for (const t of own) {
-        const runs = toRuns(t, row, headers);
-        for (const run of runs) {
-          const font = pickFont(fonts, t.font, run.bold, run.italic);
-          if (!font) return "The fonts are still loading. Try again in a moment.";
-          const missing = missingCharacters(font, run.text);
-          const label = families.find((f) => f.id === t.font)?.label ?? "This font";
-          if (missing.length) return `${label} cannot draw "${missing[0]}" in "${plainText(runs)}". Choose another font or add your own.`;
-        }
-      }
-    }
-    return "";
-  };
-  const job = ({ row, slot: key }: Planned) => ({ design: designs[key], tags: history.present[key] ?? [], row });
+  const problem = (pages: { row: Row; slot: string }[]) => findProblem(pages, { tags: history.present, headers, fonts, families, column, values });
+  const job = ({ row, slot: key }: { row: Row; slot: string }) => ({ design: designs[key], tags: history.present[key] ?? [], row });
   const planned = () => plan(data!.rows, column, history.present, headers, (key) => !!designs[key]);
-  const person = headers.find((h) => /name/i.test(h)) ?? headers[0];
 
-  const review = () => {
+  /** Checks there is something to make, saves the work for the next page, then opens it. */
+  const review = async () => {
     if (!Object.keys(designs).length) return setError("Upload a certificate design first.");
     if (!data) return setError("Upload your Excel data first.");
     if (!planned().pages.length) return setError("No row has a design to go with it. Upload a design for at least one type.");
-    setReviewing(true);
-  };
-  const made = reviewing && data ? planned() : undefined;
-  const reviewPages: ReviewPage[] = made?.pages.map((p) => ({ ...job(p), slot: p.slot, name: p.row[person] || "(no name)", type: column ? p.row[column] : "" })) ?? [];
-
-  const download = (pages: ReviewPage[]) => {
-    const found = problem(pages.map((p) => ({ row: p.row, slot: typeKey(p.type) })));
-    if (found) return setError(found);
-    return attempt(async () => {
-      setBusy(true);
-      toast({ id: "progress", type: "loading", title: "Making certificates", description: `0 of ${pages.length}` });
-      try {
-        const bytes = await buildPdf(pages, headers, fonts, (done) => update("progress", { description: `${done} of ${pages.length}` }));
-        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
-        const link = Object.assign(document.createElement("a"), { href: url, download: pdfName(fileName) });
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-        update("progress", { type: "success", title: `${pdfName(fileName)} downloaded`, description: pages.length === 1 ? "1 certificate" : `${pages.length} certificates` });
-        setReviewing(false);
-      } catch (e) {
-        dismiss("progress");
-        throw e;
-      } finally {
-        setBusy(false);
-      }
-    });
+    setLeaving(true);
+    try {
+      // The next page reads the work back from this device, so it has to be there before leaving.
+      await Promise.all([save("designs", designs), save("data", data), save("fonts", ownFiles.length ? ownFiles : undefined)]);
+      router.push("/generate");
+    } catch {
+      setLeaving(false);
+      setError("This browser would not keep your work for the next page. Allow site storage, then try again.");
+    }
   };
 
   const showPage = () => {
@@ -474,8 +439,8 @@ function Workspace() {
       <header className={styles.header}>
         <h1><Link href="/" aria-label="certipie home" className={styles.home}><Logo /></Link></h1>
         <div className={styles.actions}>
-          <Button variant="secondary" size="sm" aria-label="Preview page" disabled={busy} onClick={showPage}><Eye size={16} /> <span className={styles.wide}>Preview page</span></Button>
-          <Button size="sm" loading={busy} onClick={review}><Download size={16} /> Generate PDF</Button>
+          <Button variant="secondary" size="sm" aria-label="Preview page" onClick={showPage}><Eye size={16} /> <span className={styles.wide}>Preview page</span></Button>
+          <Button size="sm" loading={leaving} onClick={review}><Download size={16} /> Generate PDF</Button>
         </div>
       </header>
 
@@ -541,8 +506,6 @@ function Workspace() {
           <Button variant="secondary" size="sm" aria-label="Exit full screen" onClick={toggleFull}><Minimize size={16} /></Button>
         </div>
       )}
-
-      <GenerateDialog open={reviewing} pages={reviewPages} skipped={made?.skipped.map((x) => ({ name: x.row[person], reason: x.reason })) ?? []} headers={headers} fonts={fonts} busy={busy} fileName={fileName} onFileName={setFileName} onDownload={download} onClose={() => setReviewing(false)} onError={showError} />
 
       <Dialog open={clearing} onOpenChange={setClearing}>
         <DialogContent title="Clear saved work?" description="Removes the designs, spreadsheet, fonts and tags saved in this browser. It cannot be undone.">
