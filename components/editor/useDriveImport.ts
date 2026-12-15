@@ -14,8 +14,11 @@ export function useDriveImport(onError: (text: string) => void) {
   const capable = (provider: string) => mailers.find((m) => m.id === provider)?.drive?.canPick === true;
   // The account in use if it can reach Drive, otherwise the first one that can.
   const account = active && active.available && capable(active.provider) ? active : accounts.find((a) => a.available && capable(a.provider));
-  /** Whether this site is set up to choose files from Drive at all. */
-  const offered = mailers.some((m) => m.drive?.canPick);
+  /**
+   * Shown when an account can reach Drive, or when nobody has signed in yet and the site is set up for it (the button then leads to sign-in).
+   * Someone already signed in with an account that cannot choose files is not sent to sign in again for nothing: the option stays out of the way.
+   */
+  const offered = !!account || (accounts.length === 0 && mailers.some((m) => m.drive?.canPick));
 
   /** Opens Drive's file picker and returns the chosen file, or nothing if it was closed or failed. */
   const pick = async (kind: "design" | "data"): Promise<File | null> => {
