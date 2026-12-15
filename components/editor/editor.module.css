@@ -154,3 +154,23 @@
 .core { fill: var(--background); }
 /* Wide enough for any percentage, so the buttons beside it stay put. */
 .zoom { min-width: 4.5rem; font-variant-numeric: tabular-nums; }
+
+/* Emailing each person */
+.mail { display: flex; flex-direction: column; gap: var(--space-3); }
+.account { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--wash); }
+.account p { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; font-size: var(--text-sm); }
+.account span { min-width: 0; overflow-wrap: anywhere; }
+.signin { display: flex; flex-direction: column; gap: var(--space-2); }
+.letter { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--wash); font-size: var(--text-sm); }
+.letter p { margin: 0; overflow-wrap: anywhere; }
+.letter b { margin-right: var(--space-2); }
+.letterBody { white-space: pre-wrap; max-height: 9em; overflow: auto; padding-block: var(--space-2); }
+.notice { margin: 0; padding: var(--space-2) var(--space-3); background: var(--gold); color: var(--navy); font-size: var(--text-sm); }
+.results { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--wash); font-size: var(--text-sm); }
+.results p { margin: 0; }
+.results ul { margin: 0; padding-left: var(--space-4); max-height: 18dvh; overflow: auto; }
+.footText { flex: 1; align-self: center; margin: 0; min-width: 0; color: #ffffff; font-size: var(--text-sm); }
+.footButtons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+@media (max-width: 899px) { .footButtons > button { flex: 1 1 100%; } }
+/* Light buttons on the navy bar would lose their white text, so they take the bar's own lighter navy. */
+.reviewFoot { --secondary: #2f3c63; }

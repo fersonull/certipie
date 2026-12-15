@@ -15,6 +15,7 @@ import { change, redo, seal, start, undo } from "@/lib/history";
 import { anchorFor } from "@/lib/layout";
 import { buildPdf } from "@/lib/pdf";
 import { clear, load, save } from "@/lib/store";
+import { MAIL_STORE } from "./useMail";
 import { pdfName, plan, typeKey, typeValues, type Planned, type TypeValue } from "@/lib/templates";
 import { plainText, TAG_DEFAULTS, toRuns, unmatched, upgrade, usableRows, type Row, type Tag } from "@/lib/tags";
 import { Canvas, clamp } from "./Canvas";
@@ -300,7 +301,7 @@ function Workspace() {
   };
   const clearSaved = () => attempt(async () => {
     await clear();
-    for (const key of [STORE, OLD_STORE]) localStorage.removeItem(key);
+    for (const key of [STORE, OLD_STORE, MAIL_STORE]) localStorage.removeItem(key);
     for (const url of new Set(Object.values(designs).map((d) => d.preview))) URL.revokeObjectURL(url);
     setDesigns({});
     setData(undefined);

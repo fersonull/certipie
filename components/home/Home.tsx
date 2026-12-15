@@ -18,7 +18,8 @@ const MENU = [
 ];
 
 const FAQ = [
-  ["Are my files uploaded?", "No. The design and the list are read by your browser and never sent anywhere."],
+  ["Are my files uploaded?", "No. The design and the list are read by your browser and never sent to us."],
+  ["Can it email the certificates?", "Yes. Sign in with your own Google or Microsoft account, pick the email column, and each person gets their own certificate as a PDF. Only then does anything leave your browser, and it goes straight to your mail provider."],
   ["Do I need an account?", "No. Open the editor and add your files."],
   ["Can my design be a PDF?", "Yes. The first page is used. PNG and JPG work too."],
   ["Which column headers do I need?", "Any. The first row of your sheet becomes the tags you can place."],
