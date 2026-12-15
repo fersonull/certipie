@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Inter } from "next/font/google";
+import { Gloock, Hanken_Grotesk } from "next/font/google";
 import "@/components/arc/foundation.css";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const text = Hanken_Grotesk({ variable: "--font-text", subsets: ["latin", "latin-ext"] });
+const serif = Gloock({ variable: "--font-serif", subsets: ["latin", "latin-ext"], weight: "400" });
 
 export const metadata: Metadata = {
   title: "certipie. Certificates from Excel",
@@ -15,7 +15,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geist.variable} ${inter.variable}`}>
+    <html lang="en" className={`${text.variable} ${serif.variable}`}>
       <body>{children}</body>
     </html>
   );

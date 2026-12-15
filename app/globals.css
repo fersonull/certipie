@@ -1,6 +1,8 @@
 *, *::before, *::after { box-sizing: border-box; }
+/* Arc's components read these two. */
+:root { --font-body: var(--font-text), system-ui, sans-serif; --font-display: var(--font-body); }
 html, body { margin: 0; overscroll-behavior: none; }
-body { background: var(--background); color: var(--foreground); font-family: var(--font-inter), system-ui, sans-serif; font-size: var(--text-base); }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-body); font-size: var(--text-base); }
 
 /* A thin scrollbar in the theme's colours. Setting scrollbar-color in Chrome would switch these rules off, so it is kept for other browsers. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
