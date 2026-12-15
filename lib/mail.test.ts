@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountKey, choose, driveKey, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account } from "./mail/accounts.ts";
+import { accountKey, adjust, choose, driveKey, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account } from "./mail/accounts.ts";
 import { folderName, multipartBody, resultsFileName } from "./mail/drive.ts";
 import { buildMime, encodeHeader, formatAddress } from "./mail/mime.ts";
 import { describe, outbox } from "./mail/outbox.ts";
@@ -274,4 +274,27 @@ test("keeps track of what is going out, outside any page", () => {
 test("puts the non-zero counts into a short sentence", () => {
   assert.equal(describe([[0, "failed"], [2, "saved to Drive"], [1, "not saved"]]), "2 saved to Drive, 1 not saved");
   assert.equal(describe([[0, "failed"]]), "");
+});
+
+test("remembers each account's Drive choices, and keeps them when signing in again", () => {
+  const local = memory();
+  let store = remember({ accounts: [], active: "" }, ana);
+  store = adjust(store, accountKey(ana), { saveCopies: true, folder: { id: "f1", name: "Certificates 2026" } });
+  writeStore(local, store);
+  const back = readStore(local);
+  assert.equal(back.accounts[0].saveCopies, true);
+  assert.deepEqual(back.accounts[0].folder, { id: "f1", name: "Certificates 2026" });
+  // Signing in again refreshes the name but never forgets the folder or the switch.
+  const again = remember(back, { ...ana, name: "Ana R.", senderName: "Ana R." });
+  assert.equal(again.accounts[0].saveCopies, true);
+  assert.equal(again.accounts[0].folder?.id, "f1");
+  // Another account does not share them.
+  const both = remember(again, lim);
+  assert.equal(both.accounts.find((a) => accountKey(a) === accountKey(lim))?.folder, undefined);
+  // Clearing the folder leaves it out of what is saved.
+  writeStore(local, adjust(both, accountKey(ana), { folder: undefined }));
+  assert.equal(readStore(local).accounts[0].folder, undefined);
+  // A damaged folder entry is ignored rather than trusted.
+  local.setItem("certi.accounts.v1", JSON.stringify({ accounts: [{ provider: "google", address: "a@b.co", name: "A", senderName: "A", folder: { id: 5 } }], active: "" }));
+  assert.equal(readStore(local).accounts[0].folder, undefined);
 });

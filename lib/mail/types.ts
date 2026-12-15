@@ -32,6 +32,12 @@ export interface Folder {
   name: string;
   link?: string;
 }
+/** A file the person chose in Drive's own picker. */
+export interface DriveSource {
+  id: string;
+  name: string;
+  mime: string;
+}
 export interface Drive {
   /** Opens the provider's consent for saving files this app creates, for the account named by the hint. */
   connect(hint?: string): Promise<{ token: string; expires: number }>;
@@ -41,6 +47,10 @@ export interface Drive {
   /** A new folder, inside the chosen one when there is one, otherwise at the top. */
   createFolder(name: string, token: string, parentId?: string): Promise<Folder>;
   upload(file: DriveFile, folderId: string, token: string): Promise<void>;
+  /** Lets the person choose a design (an image or PDF) or a spreadsheet already in their Drive. */
+  pickFile(token: string, kind: "design" | "data"): Promise<DriveSource | null>;
+  /** The chosen file's contents. A Google Sheet comes back as an Excel file. */
+  download(source: DriveSource, token: string): Promise<DriveFile>;
 }
 
 /** Who signed in, and the pass that lets this browser send as them until it runs out (a time in milliseconds). */

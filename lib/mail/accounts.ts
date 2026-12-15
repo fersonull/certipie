@@ -10,6 +10,10 @@ export interface Account {
   name: string;
   /** The name recipients see beside the address. */
   senderName: string;
+  /** Whether to also save each emailed certificate to this account's Google Drive. */
+  saveCopies?: boolean;
+  /** The Drive folder the copies go into. Not reachable by another account, so it belongs to this one. */
+  folder?: { id: string; name: string };
 }
 export interface Store { accounts: Account[]; active: string }
 export interface Session { token: string; expires: number }
@@ -33,17 +37,21 @@ const parse = <T>(text: string | null, fallback: T): T => {
 export function readStore(storage: Reader): Store {
   const saved = parse<Partial<Store>>(storage.getItem(ACCOUNTS_KEY), {});
   const accounts = (Array.isArray(saved.accounts) ? saved.accounts : []).filter((a) => a && typeof a.provider === "string" && typeof a.address === "string")
-    .map((a) => ({ provider: a.provider, address: a.address, name: String(a.name ?? ""), senderName: String(a.senderName ?? a.name ?? "") }));
+    .map((a): Account => ({
+      provider: a.provider, address: a.address, name: String(a.name ?? ""), senderName: String(a.senderName ?? a.name ?? ""),
+      ...(a.saveCopies === true ? { saveCopies: true } : {}),
+      ...(a.folder && typeof a.folder.id === "string" && typeof a.folder.name === "string" ? { folder: { id: a.folder.id, name: a.folder.name } } : {}),
+    }));
   const active = accounts.some((a) => accountKey(a) === saved.active) ? String(saved.active) : "";
   return { accounts, active };
 }
 export const writeStore = (storage: Writer, store: Store) => storage.setItem(ACCOUNTS_KEY, JSON.stringify(store));
 
-/** Adds an account, or refreshes the name of one already there. The sender name already chosen is kept. */
+/** Adds an account, or refreshes the name of one already there. The sender name and Drive choices already made are kept. */
 export function remember(store: Store, account: Account): Store {
   const key = accountKey(account);
   const known = store.accounts.find((a) => accountKey(a) === key);
-  const next = known ? { ...account, senderName: known.senderName || account.senderName } : account;
+  const next = known ? { ...account, senderName: known.senderName || account.senderName, saveCopies: known.saveCopies, folder: known.folder } : account;
   return { accounts: known ? store.accounts.map((a) => (accountKey(a) === key ? next : a)) : [...store.accounts, next], active: key };
 }
 export function forget(store: Store, key: string): Store {
@@ -51,6 +59,8 @@ export function forget(store: Store, key: string): Store {
   return { accounts, active: store.active === key ? "" : store.active };
 }
 export const rename = (store: Store, key: string, senderName: string): Store => ({ ...store, accounts: store.accounts.map((a) => (accountKey(a) === key ? { ...a, senderName } : a)) });
+/** Changes settings of one account. */
+export const adjust = (store: Store, key: string, change: Partial<Account>): Store => ({ ...store, accounts: store.accounts.map((a) => (accountKey(a) === key ? { ...a, ...change } : a)) });
 export const choose = (store: Store, key: string): Store => (store.accounts.some((a) => accountKey(a) === key) ? { ...store, active: key } : store);
 
 export function readSessions(storage: Reader, now: number): Record<string, Session> {

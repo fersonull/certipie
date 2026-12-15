@@ -185,6 +185,7 @@
 .previews { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
 /* The preview stays in view while the form on the right scrolls. If it is taller than the screen it scrolls on its own. */
 .reviewBody > .previews { position: sticky; top: var(--space-6); max-height: calc(100dvh - var(--space-6) * 2); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.previews > * { flex-shrink: 0; }
 .reviewPage { min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 240px; padding: var(--space-6); background: var(--mist); }
 .reviewPage .previewCanvas { max-height: 62dvh; }
 .reviewSide { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
@@ -227,3 +228,6 @@
 .folderName span { display: flex; flex-direction: column; min-width: 0; }
 .folderName small { font-size: var(--text-xs); color: var(--text-secondary); }
 .folderName strong { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.sender { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: var(--wash); }
+.sender .accountText { flex: 1; }
+.emptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }

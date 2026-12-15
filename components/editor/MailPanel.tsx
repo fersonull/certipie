@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ExternalLink, FolderOpen, LogOut, RotateCcw, Send, Square, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Download, ExternalLink, FolderOpen, RotateCcw, Send, Square, UserRound } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { Select } from "@/components/arc/select/select";
@@ -14,7 +15,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** Who it is sent from, to whom, and what it says. */
 export function MailFields({ mail }: { mail: Mail }) {
-  const { mailers, mailer, address, signing, notice, drive } = mail;
+  const { mailer, address, notice, drive } = mail;
+  const router = useRouter();
   const done = mail.sent.length + mail.failed.length;
 
   const saveCsv = () => {
@@ -30,44 +32,20 @@ export function MailFields({ mail }: { mail: Mail }) {
     <>
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>Send from</h3>
-        {mail.accounts.length > 0 && (
-          <ul className={styles.accounts}>
-            {mail.accounts.map((a) => (
-              <li key={a.key} data-active={a.key === mail.active?.key || undefined}>
-                <button type="button" className={styles.accountPick} aria-pressed={a.key === mail.active?.key} disabled={mail.sending || !a.available || !!signing} onClick={() => mail.use(a.key)}>
-                  <span className={styles.avatar} aria-hidden="true">{(a.senderName || a.address).charAt(0).toUpperCase()}</span>
-                  <span className={styles.accountText}>
-                    <strong>{a.senderName || a.address}</strong>
-                    <small>{a.address} · {mailers.find((m) => m.id === a.provider)?.label ?? a.provider} · {signing === `${a.provider}:${a.address}` ? "Signing in…" : !a.available ? "Not set up on this site" : a.live ? "Signed in" : "Sign in again"}</small>
-                  </span>
-                </button>
-                <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${a.address}`} disabled={mail.sending} onClick={() => mail.remove(a.key)}><Trash2 size={14} /></Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {mailer ? (
-          <>
-            <Input label="Sender name" value={mail.senderName} onChange={(e) => mail.setSenderName(e.target.value)} disabled={mail.sending}
-              description={`People see ${mail.senderName.trim() ? `"${mail.senderName.trim()}" next to ` : ""}${address}. It is saved for this account.`} />
-            <div>
-              <Button type="button" variant="ghost" size="sm" disabled={mail.sending} onClick={() => mail.signOut()}><LogOut size={14} /> Sign out of {address}</Button>
-            </div>
-          </>
-        ) : mail.active ? (
-          <p className={styles.note}>Choose {mail.active.address} above to sign in again, or add another account.</p>
-        ) : null}
-        {mailers.length ? (
-          <div className={styles.signin}>
-            {!mail.accounts.length && <p className={styles.note}>Sign in to the account the emails should come from. Your files go straight from this browser to your provider, not through us.</p>}
-            {mailers.map((m) => (
-              <Button key={m.id} type="button" variant="secondary" loading={signing === m.id} disabled={!!signing || mail.sending} onClick={() => mail.signIn(m)}>
-                {m.id === "practice" ? m.label : mail.accounts.length ? `Add another ${m.label} account` : `Sign in with ${m.label}`}
-              </Button>
-            ))}
+        {mail.active ? (
+          <div className={styles.sender}>
+            <span className={styles.avatar} aria-hidden="true">{(mail.senderName || address).charAt(0).toUpperCase()}</span>
+            <span className={styles.accountText}>
+              <strong>{mail.senderName.trim() ? `${mail.senderName.trim()} <${address}>` : address}</strong>
+              <small>{mailer ? "Signed in" : mail.active.available ? "Signed out. Sign in again on your profile." : "Not set up on this site"}</small>
+            </span>
+            <Button type="button" variant="secondary" size="sm" disabled={mail.sending} onClick={() => router.push("/profile")}><UserRound size={14} /> {mailer ? "Change" : "Sign in"}</Button>
           </div>
         ) : (
-          <p className={styles.note}>Email sending has not been set up on this site yet. The owner adds a Google or Microsoft client ID to turn it on.</p>
+          <>
+            <p className={styles.note}>{mail.mailers.length ? "Sign in to the account these emails should come from. Your files go straight from this browser to your provider, not through us." : "Email sending has not been set up on this site yet. The owner adds a Google or Microsoft client ID to turn it on."}</p>
+            {mail.mailers.length > 0 && <div><Button type="button" variant="secondary" onClick={() => router.push("/profile")}><UserRound size={16} /> Sign in on your profile</Button></div>}
+          </>
         )}
       </section>
 

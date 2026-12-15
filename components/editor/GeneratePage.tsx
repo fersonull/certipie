@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, UserRound } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import type { FontInfo } from "@/lib/fonts";
@@ -113,6 +113,7 @@ function Screen() {
       <header className={styles.header}>
         <h1><Link href="/" aria-label="certipie home" className={styles.home}><Logo /></Link></h1>
         <div className={styles.actions}>
+          <Button variant="ghost" size="sm" aria-label="Profile" onClick={() => router.push("/profile")}><UserRound size={16} /> <span className={styles.wide}>Profile</span></Button>
           <Button variant="secondary" size="sm" onClick={back}><ArrowLeft size={16} /> Back to the editor</Button>
         </div>
       </header>

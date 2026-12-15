@@ -19,6 +19,20 @@ function practiceDrive(): Drive {
       shelf().folders.push({ id, name, parent: parentId });
       return { id, name, link: `https://drive.example.test/${id}` };
     },
+    async pickFile(_token, kind) {
+      await wait();
+      return kind === "design" ? { id: "practice-design", name: "practice-design.png", mime: "image/png" } : { id: "practice-data", name: "practice-people.csv", mime: "text/csv" };
+    },
+    async download(source): Promise<DriveFile> {
+      await wait();
+      if (source.mime === "text/csv") return { name: source.name, mime: source.mime, bytes: new TextEncoder().encode("Full Name,Email\nPractice One,one@example.test\nPractice Two,two@example.test\n") };
+      const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 1131 });
+      const paint = canvas.getContext("2d")!;
+      paint.fillStyle = "#e9f0fb";
+      paint.fillRect(0, 0, 1600, 1131);
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"));
+      return { name: source.name, mime: source.mime, bytes: new Uint8Array(await blob.arrayBuffer()) };
+    },
     async upload(file: DriveFile, folderId) {
       await wait();
       if (file.name.toLowerCase().includes("nosave")) throw new MailError("Google Drive refused this file.");

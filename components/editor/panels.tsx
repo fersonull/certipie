@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, FileImage, FileSpreadsheet, Image as ImageIcon, Italic, Plus, Sheet, Trash2, Underline } from "lucide-react";
+import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Cloud, FileImage, FileSpreadsheet, Image as ImageIcon, Italic, Plus, Sheet, Trash2, Underline } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { ColorPicker } from "@/components/arc/color-picker/color-picker";
 import { FileDropzone } from "@/components/arc/file-dropzone/file-dropzone";
@@ -17,7 +17,7 @@ import { FilePreview } from "./FilePreview";
 import { Scene } from "./Scene";
 import styles from "./editor.module.css";
 
-export function FilesPanel({ design, designLabel, data, columns, column, onColumn, onDesign, onData, onTab, onRemoveDesign, onRemoveData, onClear, onError }: {
+export function FilesPanel({ design, designLabel, data, columns, column, onColumn, onDesign, onData, onTab, onRemoveDesign, onRemoveData, onClear, onError, drive }: {
   design?: Design;
   designLabel: string;
   data?: { name: string; headers: string[]; rows: Row[]; tab?: string; tabs?: { name: string; rows: Row[] }[]; empty?: number };
@@ -33,6 +33,8 @@ export function FilesPanel({ design, designLabel, data, columns, column, onColum
   /** Given when there is saved work to remove. */
   onClear?: () => void;
   onError: (text: string) => void;
+  /** Given when files can also be chosen from Google Drive. */
+  drive?: { busy: boolean; onPick: (kind: "design" | "data") => void };
 }) {
   return (
     <section className={styles.section}>
@@ -40,12 +42,18 @@ export function FilesPanel({ design, designLabel, data, columns, column, onColum
       {design ? (
         <FilePreview label={designLabel} name={design.name} icon={<FileImage size={18} aria-hidden="true" />} accept=".png,.jpg,.jpeg,.pdf" onFile={onDesign} onRemove={onRemoveDesign} onError={onError} />
       ) : (
-        <FileDropzone key={designLabel} icon={<ImageIcon size={14} />} label={designLabel} description="PNG, JPG or PDF" note="Drop or click to choose" accept=".png,.jpg,.jpeg,.pdf" multiple={false} onFilesChange={(f) => f[0] && onDesign(f[0])} />
+        <>
+          <FileDropzone key={designLabel} icon={<ImageIcon size={14} />} label={designLabel} description="PNG, JPG or PDF" note="Drop or click to choose from this computer" accept=".png,.jpg,.jpeg,.pdf" multiple={false} onFilesChange={(f) => f[0] && onDesign(f[0])} />
+          {drive && <Button variant="secondary" size="sm" loading={drive.busy} onClick={() => drive.onPick("design")}><Cloud size={14} /> Or choose from Google Drive</Button>}
+        </>
       )}
       {data ? (
         <FilePreview label="Excel data" name={data.name} icon={<FileSpreadsheet size={18} aria-hidden="true" />} accept=".xlsx,.xls,.csv" onFile={onData} onRemove={onRemoveData} onError={onError} />
       ) : (
-        <FileDropzone icon={<Sheet size={14} />} label="Excel data" description="XLSX, XLS or CSV" note="First row is the headers" accept=".xlsx,.xls,.csv" multiple={false} onFilesChange={(f) => f[0] && onData(f[0])} />
+        <>
+          <FileDropzone icon={<Sheet size={14} />} label="Excel data" description="XLSX, XLS or CSV" note="First row is the headers" accept=".xlsx,.xls,.csv" multiple={false} onFilesChange={(f) => f[0] && onData(f[0])} />
+          {drive && <Button variant="secondary" size="sm" loading={drive.busy} onClick={() => drive.onPick("data")}><Cloud size={14} /> Or choose from Google Drive</Button>}
+        </>
       )}
       {data?.tabs && data.tab && (
         <Select label="Sheet" value={data.tab} onValueChange={onTab} options={data.tabs.map((t) => ({ value: t.name, label: `${t.name} (${t.rows.length})` }))}

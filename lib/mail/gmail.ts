@@ -1,11 +1,11 @@
 import { multipartBody, newBoundary } from "./drive.ts";
 import { buildMime, toBase64Url } from "./mime.ts";
-import { MailError, type Drive, type Folder, type Mailer, type Outgoing } from "./types.ts";
+import { MailError, type Drive, type DriveSource, type Folder, type Mailer, type Outgoing } from "./types.ts";
 
 interface TokenResponse { access_token?: string; expires_in?: number | string; error?: string; error_description?: string }
 interface TokenClient { requestAccessToken(options?: { prompt?: string }): void }
 interface PickerData { action: string; docs?: { id: string; name: string }[] }
-interface PickerView { setSelectFolderEnabled(on: boolean): PickerView; setMimeTypes(types: string): PickerView }
+interface PickerView { setSelectFolderEnabled(on: boolean): PickerView; setMimeTypes(types: string): PickerView; setIncludeFolders(on: boolean): PickerView }
 interface PickerBuilder {
   addView(view: PickerView): PickerBuilder;
   setOAuthToken(token: string): PickerBuilder;
@@ -20,7 +20,7 @@ interface Google {
   picker?: {
     PickerBuilder: new () => PickerBuilder;
     DocsView: new (viewId: unknown) => PickerView;
-    ViewId: { FOLDERS: unknown };
+    ViewId: { FOLDERS: unknown; DOCS: unknown };
     Action: { PICKED: string; CANCEL: string };
   };
 }
@@ -29,6 +29,12 @@ const SCOPE = "https://www.googleapis.com/auth/gmail.send email profile";
 /** Only files this app makes, or that the person hands it through Google's own picker. Not the rest of Drive. */
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
+const SHEET_TYPE = "application/vnd.google-apps.spreadsheet";
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const KINDS = {
+  design: "image/png,image/jpeg,application/pdf",
+  data: `text/csv,application/vnd.ms-excel,${XLSX_TYPE},${SHEET_TYPE}`,
+};
 
 let loading: Promise<Google> | undefined;
 function library() {
@@ -76,12 +82,13 @@ async function pass(clientId: string, scope: string, hint?: string) {
 }
 
 /** The plain-words reason for a refused Drive request. A chosen folder that cannot be reached is reported as missing. */
-async function refused(response: Response, folder: boolean) {
+async function refused(response: Response, what: "folder" | "file" | "") {
   const error = ((await response.json().catch(() => ({}))) as { error?: { message?: string; errors?: { reason?: string }[] } }).error;
   const reason = error?.errors?.[0]?.reason;
   if (response.status === 401) return new MailError("Your Google Drive access ran out. Connect Drive again, then save the missing copies.", true);
   if (reason === "accessNotConfigured" || reason === "SERVICE_DISABLED") return new MailError("Google Drive is not turned on for this site's Google project yet. The owner enables the Drive API to use this.");
-  if (folder && (response.status === 404 || response.status === 403)) return new MailError("That Drive folder can no longer be reached. Choose a folder again.", false, true);
+  if (what === "folder" && (response.status === 404 || response.status === 403)) return new MailError("That Drive folder can no longer be reached. Choose a folder again.", false, true);
+  if (what === "file" && (response.status === 404 || response.status === 403)) return new MailError("That file could not be opened from Drive. Choose it again.");
   if (response.status === 429 || reason === "rateLimitExceeded" || reason === "userRateLimitExceeded") return new MailError("Google Drive says there were too many requests. Wait a moment, then save the missing copies.");
   if (reason === "storageQuotaExceeded") return new MailError("Your Google Drive is full.");
   return new MailError(error?.message || `Google Drive refused it (${response.status}).`);
@@ -99,7 +106,7 @@ function driveFor(clientId: string, picker?: { apiKey: string; appId: string }):
         google.accounts.oauth2.revoke(token);
         throw new MailError(`You chose ${email}, not ${hint}. Connect Drive again with ${hint}.`);
       }
-      if (!about.ok && about.status !== 403) throw await refused(about, false);
+      if (!about.ok && about.status !== 403) throw await refused(about, "");
       return { token, expires };
     },
     async pickFolder(token) {
@@ -127,7 +134,7 @@ function driveFor(clientId: string, picker?: { apiKey: string; appId: string }):
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ name, mimeType: FOLDER_TYPE, ...(parentId ? { parents: [parentId] } : {}) }),
       });
-      if (!response.ok) throw await refused(response, !!parentId);
+      if (!response.ok) throw await refused(response, parentId ? "folder" : "");
       const made = (await response.json()) as { id: string; name: string; webViewLink?: string };
       return { id: made.id, name: made.name, link: made.webViewLink };
     },
@@ -138,7 +145,34 @@ function driveFor(clientId: string, picker?: { apiKey: string; appId: string }):
         headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` },
         body: multipartBody({ name: file.name, parents: [folderId] }, file.bytes, file.mime, boundary),
       });
-      if (!response.ok) throw await refused(response, true);
+      if (!response.ok) throw await refused(response, "folder");
+    },
+    async pickFile(token, kind) {
+      if (!picker) throw new MailError("Choosing a file is not set up on this site.");
+      const lib = await pickerLibrary();
+      return new Promise<DriveSource | null>((resolve) => {
+        const view = new lib.DocsView(lib.ViewId.DOCS).setIncludeFolders(true).setMimeTypes(KINDS[kind]);
+        new lib.PickerBuilder()
+          .addView(view)
+          .setOAuthToken(token)
+          .setDeveloperKey(picker.apiKey)
+          .setAppId(picker.appId)
+          .setTitle(kind === "design" ? "Choose the certificate design" : "Choose the spreadsheet")
+          .setCallback((data) => {
+            const doc = data.docs?.[0] as { id: string; name: string; mimeType?: string } | undefined;
+            if (data.action === lib.Action.PICKED && doc) resolve({ id: doc.id, name: doc.name, mime: doc.mimeType ?? "" });
+            else if (data.action === lib.Action.CANCEL) resolve(null);
+          })
+          .build()
+          .setVisible(true);
+      });
+    },
+    async download(source, token) {
+      const sheet = source.mime === SHEET_TYPE;
+      const url = sheet ? `https://www.googleapis.com/drive/v3/files/${source.id}/export?mimeType=${encodeURIComponent(XLSX_TYPE)}` : `https://www.googleapis.com/drive/v3/files/${source.id}?alt=media`;
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw await refused(response, "file");
+      return { name: sheet && !/\.xlsx$/i.test(source.name) ? `${source.name}.xlsx` : source.name, mime: sheet ? XLSX_TYPE : source.mime, bytes: new Uint8Array(await response.arrayBuffer()) };
     },
   };
 }
