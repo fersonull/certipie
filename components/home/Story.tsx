@@ -20,16 +20,13 @@ const STEPS = [
   { title: "Three pages, one file.", text: "Everyone who earned one is in a single PDF, in the order of your list, ready for the printer." },
 ];
 
-const TITLES = { Completion: "Certificate of completion", Attendance: "Certificate of attendance", None: "No certificate" };
-
 function page(person: (typeof PEOPLE)[number]) {
   const none = person.type === "None";
   return (
     <Certificate
       kind={none ? "none" : person.type === "Completion" ? "completion" : "attendance"}
-      title={<p className={styles.certTitle}>{TITLES[person.type as keyof typeof TITLES]}</p>}
       name={person.name}
-      note="Introduction to Ethical Hacking"
+      reason="Introduction to Ethical Hacking"
       stamp={none ? "Skipped" : undefined}
     />
   );

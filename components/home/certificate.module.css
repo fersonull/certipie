@@ -1,0 +1,47 @@
+/* A certificate, sized entirely from its own width, so it prints the same at any size. */
+.paper { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 1.414; background: #ffffff; color: var(--navy); text-align: center; overflow: hidden; }
+.paper p { margin: 0; }
+.art { position: absolute; inset: 0; }
+
+/* Completion: a navy frame, a gold line inside it, scrollwork in the corners. */
+.paper[data-kind="completion"] .art, .paper[data-kind="none"] .art { border: 2.2cqw solid var(--navy); box-shadow: inset 0 0 0 0.7cqw #ffffff, inset 0 0 0 1.2cqw var(--gold); }
+.corner { position: absolute; width: 10cqw; height: 10cqw; color: var(--navy); }
+.corner:nth-of-type(2) { top: 2.2cqw; left: 2.2cqw; }
+.corner:nth-of-type(3) { top: 2.2cqw; right: 2.2cqw; transform: rotate(90deg); }
+.corner:nth-of-type(4) { bottom: 2.2cqw; right: 2.2cqw; transform: rotate(180deg); }
+.corner:nth-of-type(5) { bottom: 2.2cqw; left: 2.2cqw; transform: rotate(270deg); }
+.watermark { position: absolute; top: 50%; left: 50%; width: 62cqw; height: 62cqw; translate: -50% -50%; color: var(--navy); opacity: 0.09; }
+
+/* Attendance: a navy panel down the side, carrying the lacework and the seal. */
+.band { position: absolute; inset: 0 auto 0 0; width: 25%; background: var(--navy); box-shadow: 1.2cqw 0 0 var(--gold); overflow: hidden; }
+.bandLace { position: absolute; top: -9cqw; left: -9cqw; width: 43cqw; height: 43cqw; color: var(--gold); opacity: 0.75; }
+.bandMedal { position: absolute; bottom: 6cqw; left: 50%; width: 15cqw; height: auto; translate: -50% 0; --navy: #ffffff; }
+/* White ribbons on the navy panel, navy detail on the gold disc. */
+.bandMedal :is(circle, path + circle ~ path) { stroke: #1f2b4d; }
+.bandMedal circle { fill: none; }
+.bandMedal path:last-of-type { fill: #1f2b4d; }
+
+.body { position: relative; display: flex; flex-direction: column; align-items: center; height: 100%; padding: 7cqw 9cqw 5.5cqw; }
+.paper[data-kind="attendance"] .body { padding-left: 30cqw; padding-right: 5cqw; }
+.title { font-family: var(--serif); font-size: 7.4cqw; line-height: 1.05; }
+.of { font-family: var(--serif); font-size: 3cqw; line-height: 1.2; color: #8a6412; }
+.to { margin-top: 2.4cqw !important; font-size: 1.9cqw; color: var(--soft); }
+/* A fixed line height keeps what follows still while the name shrinks to fit. */
+.name { width: 100%; font-size: min(9.6cqw, calc(188cqw / var(--chars))); line-height: 12cqw; white-space: nowrap; }
+.paper[data-kind="attendance"] .name { font-size: min(8.4cqw, calc(148cqw / var(--chars))); }
+.flourish { width: 40cqw; height: auto; color: var(--gold); }
+.reason { max-width: 46ch; margin-top: 1.4cqw !important; font-size: 2.1cqw; line-height: 1.4; }
+
+.foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 3cqw; width: 100%; margin-top: auto; }
+.signer { display: flex; flex-direction: column; align-items: center; min-width: 22cqw; line-height: 1.3; }
+.signer span { width: 100%; font-size: 3.8cqw; border-bottom: max(1px, 0.18cqw) solid var(--navy); }
+.signer small { margin-top: 0.6cqw; font-size: 1.6cqw; color: var(--soft); }
+.medal { width: 11cqw; height: auto; margin-bottom: -1cqw; }
+
+.paper[data-kind="none"] > :is(.art, .body) { filter: grayscale(1); opacity: 0.35; }
+.stamp { position: absolute; top: 50%; left: 50%; padding: 1cqw 4cqw; background: var(--navy); color: #ffffff; font-family: var(--serif); font-size: 7cqw; translate: -50% -50%; rotate: -9deg; animation: stamp 260ms ease-out both; }
+@keyframes stamp { from { opacity: 0; scale: 1.6; } }
+
+@media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
+/* Keeps the signatures clear of the corner scrollwork. */
+.paper:not([data-kind="attendance"]) .foot { padding-inline: 4.5cqw; }

@@ -32,31 +32,29 @@
 .button:active { transform: translateY(1px); }
 
 /* First screen */
-.hero { display: flex; flex-direction: column; min-height: 100svh; padding: 0 var(--edge) clamp(32px, 5vh, 64px); background: var(--navy); color: var(--paper); }
-.header { --background: var(--navy); display: flex; align-items: center; justify-content: space-between; min-height: 88px; padding-top: env(safe-area-inset-top); }
+.hero { display: flex; flex-direction: column; min-height: 100svh; padding: 0 var(--edge) clamp(40px, 7vh, 80px); background: var(--navy); color: var(--paper); }
+.header { --background: var(--navy); position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; min-height: 88px; padding-top: env(safe-area-inset-top); }
 .headerLink { color: inherit; font-size: var(--body); font-weight: 500; text-decoration: none; padding: 12px 0; }
 .headerLink:hover { color: var(--gold); }
-.award { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(20px, 3vh, 36px); }
-.award > :first-child { width: min(100%, 940px, 112svh); animation: land 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.try { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 12px; width: min(100%, 640px); }
+.award { position: relative; flex: 1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: clamp(32px, 5vw, 88px); }
+/* The lacework printed on certificates, enlarged until it runs off the page. */
+.lace { position: absolute; top: 50%; right: calc(-1 * var(--edge) - 22vw); width: 78vw; height: 78vw; translate: 0 -50%; color: var(--gold); opacity: 0.2; pointer-events: none; animation: turn 180s linear infinite; }
+.pitch { position: relative; display: flex; flex-direction: column; gap: clamp(20px, 3vh, 32px); }
+.page .pitch h1 { max-width: 11ch; font-size: clamp(3.25rem, 7.2vw, 7.25rem); line-height: 0.98; }
+.pitch p { max-width: 34ch; font-size: var(--lead); line-height: 1.4; }
+.try { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; max-width: 620px; }
+.pile { position: relative; display: grid; padding: 6% 3% 6% 0; }
+.pile > div { grid-area: 1 / 1; transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.under:nth-child(1) { transform: translate(4%, -11%) rotate(7deg); animation: dealt 700ms 80ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.under:nth-child(2) { transform: translate(-3%, 9%) rotate(-7deg); animation: dealt 700ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.top { position: relative; transform: rotate(-1.5deg); animation: land 800ms 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.pile > div > * { box-shadow: 0 24px 48px -24px rgb(6 10 24 / 0.7); }
+.pile:hover .under:nth-child(1) { transform: translate(7%, -15%) rotate(10deg); }
+.pile:hover .under:nth-child(2) { transform: translate(-6%, 13%) rotate(-10deg); }
+.pile:hover .top { transform: rotate(0); }
+.rosetteBadge { position: absolute; top: -1%; right: -1%; width: clamp(64px, 9vw, 136px); height: auto; rotate: 9deg; animation: pin 520ms 900ms cubic-bezier(0.3, 1.5, 0.5, 1) backwards; --navy: #10172e; }
 .field { flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px; font-size: var(--small); }
 .field input { width: 100%; min-height: 52px; padding: 0 18px; border: 0; border-radius: 0; background: var(--paper); color: var(--navy); font: inherit; font-size: var(--body); }
-
-/* A certificate, sized from its own width. */
-.paper { container-type: inline-size; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1.414; padding: 6%; background: var(--paper); color: var(--navy); text-align: center; overflow: hidden; }
-/* Corners bitten out, as on printed stationery. */
-.paper::before, .paper::after { content: ""; position: absolute; top: -3.5cqw; width: 7cqw; height: 7cqw; border-radius: 50%; background: var(--cut, var(--navy)); }
-.paper::before { left: -3.5cqw; }
-.paper::after { right: -3.5cqw; }
-.paper[data-kind="attendance"] { background: var(--mist); }
-.seal { width: 7cqw; height: auto; margin-bottom: 2cqw; color: var(--navy); }
-.paper .headline { font-size: max(2rem, 6.4cqw); max-width: 15ch; }
-.certTitle { font-family: var(--serif); font-size: max(1.0625rem, 5cqw); line-height: 1.1; }
-/* About half an em a character, so 160cqw over the length keeps the name on one line. */
-.paper .name { width: 100%; margin-block: 3cqw 0.6cqw; font-family: var(--serif); font-size: min(8.5cqw, calc(165cqw / var(--chars))); line-height: 10.625cqw; white-space: nowrap; }
-.paper .reason { max-width: 44ch; font-size: max(0.8125rem, 2cqw); color: var(--soft); }
-.stamp { position: absolute; right: 8%; bottom: 10%; padding: 1cqw 3cqw; background: var(--navy); color: var(--paper); font-family: var(--serif); font-size: max(1rem, 5cqw); transform: rotate(-9deg); animation: stamp 260ms ease-out both; }
-.paper[data-kind="none"] > :not(.stamp) { opacity: 0.4; }
 
 /* The list becoming certificates */
 .story { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(24px, 5vw, 80px); padding: var(--gap) var(--edge) 0; }
@@ -65,7 +63,7 @@
 .step h3 { color: var(--soft); transition: color 250ms; }
 .step[data-current] h3 { color: var(--navy); }
 .step p { max-width: 32ch; }
-.stage { --cut: var(--mist); position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; justify-content: center; gap: 24px; height: 100svh; padding-block: 24px; }
+.stage { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; justify-content: center; gap: 24px; height: 100svh; padding-block: 24px; }
 .sheet { width: 100%; border-collapse: collapse; font-size: var(--small); text-align: left; }
 .sheet caption { padding-bottom: 8px; font-weight: 600; text-align: left; }
 .sheet th { padding: 8px 14px; background: var(--navy); color: var(--paper); font-weight: 500; text-align: left; }
@@ -127,18 +125,19 @@
 .page[data-motion] [data-reveal] { opacity: 0; transform: translateY(28px); transition: opacity 600ms ease-out, transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .page[data-motion] [data-reveal] + [data-reveal] { transition-delay: 90ms; }
 .page[data-motion] [data-reveal][data-seen] { opacity: 1; transform: none; }
-@keyframes land { from { opacity: 0; transform: translateY(40px) rotate(-2.5deg); } }
+@keyframes land { from { opacity: 0; transform: translateY(60px) rotate(-6deg); } }
+@keyframes dealt { from { opacity: 0; transform: none; } }
+@keyframes pin { from { opacity: 0; scale: 1.8; } }
+@keyframes turn { to { rotate: 360deg; } }
 @keyframes deal { from { opacity: 0; transform: translateY(28px) rotate(2deg); } }
 @keyframes left { from { opacity: 0; transform: none; } }
 @keyframes middle { from { opacity: 0; transform: none; } }
 @keyframes right { from { opacity: 0; transform: none; } }
-@keyframes stamp { from { opacity: 0; transform: rotate(-9deg) scale(1.6); } }
 
 @media (max-width: 899px) {
-  .hero { min-height: 100svh; }
-  .award .paper { aspect-ratio: auto; min-height: min(62svh, 560px); padding: 40px 20px; }
-  .award .seal { width: 56px; margin-bottom: 16px; }
-  .award .name { font-size: min(13cqw, calc(175cqw / var(--chars))); line-height: 16.25cqw; margin-block: 32px 12px; }
+  .award { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 40px; padding-top: 16px; }
+  .lace { top: auto; bottom: -20vw; right: -70vw; width: 150vw; height: 150vw; translate: none; }
+  .pile { order: 0; width: min(100%, 620px); margin-inline: auto; padding: 8% 4%; }
   .try .button { flex: 1 1 100%; }
   .story { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .stage { align-self: stretch; justify-content: flex-start; gap: 12px; height: auto; top: 0; z-index: 2; padding-block: 12px; background: var(--paper); }
