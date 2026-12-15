@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, FileImage, FileSpreadsheet, Image as ImageIcon, Italic, Plus, Sheet, SlidersHorizontal, Tag as TagIcon, Trash2, Underline } from "lucide-react";
+import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, FileImage, FileSpreadsheet, Image as ImageIcon, Italic, Plus, Sheet, Trash2, Underline } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { ColorPicker } from "@/components/arc/color-picker/color-picker";
 import { FileDropzone } from "@/components/arc/file-dropzone/file-dropzone";
@@ -14,19 +14,20 @@ import type { Design } from "@/lib/design";
 import type { Family } from "@/lib/fonts";
 import { matchColumn, placeholders, toggleMark, type Align, type Row, type Tag, type TextCase } from "@/lib/tags";
 import { FilePreview } from "./FilePreview";
-import { Illustration } from "./Illustration";
+import { Scene } from "./Scene";
 import styles from "./editor.module.css";
 
-export function FilesPanel({ design, designLabel, data, columns, column, onColumn, onDesign, onData, onRemoveDesign, onRemoveData, onClear, onError }: {
+export function FilesPanel({ design, designLabel, data, columns, column, onColumn, onDesign, onData, onTab, onRemoveDesign, onRemoveData, onClear, onError }: {
   design?: Design;
   designLabel: string;
-  data?: { name: string; headers: string[]; rows: Row[] };
+  data?: { name: string; headers: string[]; rows: Row[]; tab?: string; tabs?: { name: string; rows: Row[] }[]; empty?: number };
   /** Columns with few enough different values to have a design each. */
   columns: string[];
   column: string;
   onColumn: (column: string) => void;
   onDesign: (file: File) => void;
   onData: (file: File) => void;
+  onTab: (name: string) => void;
   onRemoveDesign: () => void;
   onRemoveData: () => void;
   /** Given when there is saved work to remove. */
@@ -45,6 +46,10 @@ export function FilesPanel({ design, designLabel, data, columns, column, onColum
         <FilePreview label="Excel data" name={data.name} icon={<FileSpreadsheet size={18} aria-hidden="true" />} accept=".xlsx,.xls,.csv" onFile={onData} onRemove={onRemoveData} onError={onError} />
       ) : (
         <FileDropzone icon={<Sheet size={14} />} label="Excel data" description="XLSX, XLS or CSV" note="First row is the headers" accept=".xlsx,.xls,.csv" multiple={false} onFilesChange={(f) => f[0] && onData(f[0])} />
+      )}
+      {data?.tabs && data.tab && (
+        <Select label="Sheet" value={data.tab} onValueChange={onTab} options={data.tabs.map((t) => ({ value: t.name, label: `${t.name} (${t.rows.length})` }))}
+          description={`${data.tabs.length} tabs have people in them${data.empty ? `; ${data.empty} empty ${data.empty === 1 ? "tab is" : "tabs are"} hidden` : ""}.`} />
       )}
       {data && columns.length > 0 && (
         <Select label="Different design by column" value={column || NONE} options={[{ value: NONE, label: "None, one design" }, ...columns.map((h) => ({ value: h, label: h }))]} onValueChange={(v) => onColumn(v === NONE ? "" : v)} />
@@ -81,7 +86,7 @@ export function TagsPanel({ headers, tags, selected, hasDesign, copyFrom, onCopy
         </>
       ) : (
         <div className={styles.blank}>
-          <Illustration icon={<TagIcon size={18} />} />
+          <Scene kind={hasDesign ? "columns" : "picture"} />
           <p className={styles.note}>{!hasDesign ? "Upload a design first." : "Upload your spreadsheet to get a tag for each column."}</p>
         </div>
       )}
@@ -123,7 +128,7 @@ export function TagSettings({ tag, headers, families, pageHeight, onChange, onDe
       <section className={styles.section}>
         <h2>Settings</h2>
         <div className={styles.blank}>
-          <Illustration icon={<SlidersHorizontal size={18} />} />
+          <Scene kind="select" />
           <p className={styles.note}>Select a tag to change its font, size, colour and position.</p>
         </div>
       </section>

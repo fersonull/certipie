@@ -1,0 +1,25 @@
+.scene { display: block; width: 132px; height: auto; margin: 4px auto 14px; overflow: visible; --ink: #1f2b4d; --soft: #aeb3c6; --gold: oklch(76% 0.14 80); }
+.back { fill: var(--soft); stroke: none; }
+.paper { fill: #ffffff; stroke: var(--soft); stroke-width: 1; }
+.frame, .hollow { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.hollow { stroke: var(--soft); }
+.hollowDash { fill: none; stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 3 2.5; }
+.ink { fill: var(--ink); }
+.wash { fill: #e7e8ee; }
+.mist { fill: var(--soft); opacity: 0.65; }
+.gold { fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.goldFill { fill: var(--gold); }
+.badge { fill: var(--ink); }
+.onNavy { fill: var(--soft); }
+.onNavyLine { stroke: #ffffff; stroke-opacity: 0.35; stroke-width: 1; fill: none; }
+.pin { fill: var(--ink); }
+.pinStem { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.handle { fill: #ffffff; stroke: var(--ink); stroke-width: 1.2; }
+.cursor { fill: var(--ink); stroke: #ffffff; stroke-width: 1.2; stroke-linejoin: round; }
+.tray { fill: var(--ink); }
+.float { animation: float 3.2s ease-in-out infinite alternate; }
+.fall { animation: fall 2s ease-in infinite; }
+@keyframes float { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes fall { 0%, 8% { transform: translateY(-6px); opacity: 0.4; } 70%, 100% { transform: translateY(8px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .float, .fall { animation: none; } }
+.track { fill: none; stroke: var(--soft); stroke-width: 2.4; stroke-linecap: round; }

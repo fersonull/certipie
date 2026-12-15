@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, Download, Eye, Files, Image as ImageIcon, Minimize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, SlidersHorizontal, Tags } from "lucide-react";
+import { Check, Download, Eye, Files, Minimize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, SlidersHorizontal, Tags } from "lucide-react";
 import { BottomSheet } from "@/components/arc/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Drawer, DrawerContent } from "@/components/arc/drawer/drawer";
 import { ToastStack, ToastStackProvider, useToastStack } from "@/components/arc/toast-stack/toast-stack";
-import { readSheet } from "@/lib/data";
+import { firstTab, readBook, type Tab } from "@/lib/data";
 import { loadDesign, type Design } from "@/lib/design";
 import { FAMILIES, fontId, measure, missingCharacters, parseFont, pickFont, type Family, type FontInfo, type Style } from "@/lib/fonts";
 import { change, redo, seal, start, undo } from "@/lib/history";
@@ -24,7 +24,7 @@ import { PdfPage } from "./PdfPage";
 import { SHORTCUTS, useShortcuts } from "./useShortcuts";
 import { FilesPanel, TagSettings, TagsPanel } from "./panels";
 import { Logo } from "./Logo";
-import { Illustration } from "./Illustration";
+import { Scene } from "./Scene";
 import styles from "./editor.module.css";
 
 const STORE = "certi.tags.v2";
@@ -35,7 +35,8 @@ type Slots = Record<string, Tag[]>;
 type Side = "left" | "right";
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 type Sheet = "files" | "tags" | "settings" | null;
-type Data = { name: string; headers: string[]; rows: Row[] };
+/** The tab in use is spread into headers and rows; the others wait in tabs, so switching needs no new upload. Older saved work has no tabs. */
+type Data = { name: string; headers: string[]; rows: Row[]; tab?: string; tabs?: Tab[]; empty?: number };
 type SavedFont = { id: string; label: string; file: string; bytes: Uint8Array };
 const SHEETS = /\.(xlsx|xls|csv)$/i;
 const DESIGNS = /\.(png|jpe?g|pdf)$/i;
@@ -274,13 +275,21 @@ function Workspace() {
     setDesigns((all) => ({ ...drop(all, slot), [slot]: next }));
     setSheet(null);
   });
-  const openData = (file: File) => attempt(async () => {
-    const next = { name: file.name, ...(await readSheet(file)) };
+  const showTab = (next: Data) => {
     setData(next);
     setRecord(0);
     setSheet(null);
     if (next.headers.includes(chosenColumn)) adopt(typeValues(next.rows, chosenColumn));
+  };
+  const openData = (file: File) => attempt(async () => {
+    const { tabs, empty } = await readBook(file);
+    const first = firstTab(tabs);
+    showTab({ name: file.name, headers: first.headers, rows: first.rows, tab: first.name, tabs: tabs.length > 1 ? tabs : undefined, empty });
   });
+  const chooseTab = (tab: string) => {
+    const next = data?.tabs?.find((t) => t.name === tab);
+    if (data && next) showTab({ ...data, headers: next.headers, rows: next.rows, tab });
+  };
   const addFont = (file: File) => attempt(async () => {
     const id = `own-${file.name.replace(/\W+/g, "-")}`;
     const font = { id, label: file.name.replace(/\.[^.]+$/, ""), file: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
@@ -454,7 +463,7 @@ function Workspace() {
   }, [full]);
 
   const designLabel = column ? `Design for ${typeLabel}` : "Certificate design";
-  const files = <FilesPanel design={design} designLabel={designLabel} data={data} columns={columns} column={column} onColumn={chooseColumn} onDesign={openDesign} onData={openData} onRemoveDesign={() => setDesigns((all) => drop(all, slot))} onRemoveData={() => { setData(undefined); setRecord(0); }} onClear={Object.keys(designs).length || data || tags.length ? () => { setSheet(null); setClearing(true); } : undefined} onError={setError} />;
+  const files = <FilesPanel design={design} designLabel={designLabel} data={data} columns={columns} column={column} onColumn={chooseColumn} onDesign={openDesign} onData={openData} onTab={chooseTab} onRemoveDesign={() => setDesigns((all) => drop(all, slot))} onRemoveData={() => { setData(undefined); setRecord(0); }} onClear={Object.keys(designs).length || data || tags.length ? () => { setSheet(null); setClearing(true); } : undefined} onError={setError} />;
   const copyFrom = values.filter((v) => v.key !== slot && history.present[v.key]?.length).map((v) => ({ value: v.key, label: v.label }));
   const copyTags = (from: string) => { setTags(() => history.present[from].map((t) => ({ ...t }))); setSelected(null); };
   const tagList = <TagsPanel headers={headers} tags={tags} selected={selected} hasDesign={!!design} copyFrom={copyFrom} onCopy={copyTags} onAdd={add} onSelect={(id) => { setSelected(id); setSheet(null); }} />;
@@ -485,7 +494,7 @@ function Workspace() {
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
           onDrop={(e) => { e.preventDefault(); setDragging(false); dropFiles(e.dataTransfer.files); }}
         >
-          {dragging && <div className={styles.dropHere}><Illustration icon={<ImageIcon size={18} />} />Drop to add a design or a spreadsheet</div>}
+          {dragging && <div className={styles.dropHere}><Scene kind="drop" />Drop to add a design or a spreadsheet</div>}
           {column && (
             <div className={styles.types} role="group" aria-label="Certificate type">
               {values.map((v) => (
@@ -499,7 +508,7 @@ function Workspace() {
             <Canvas design={design} tags={tags} row={rows[index]} headers={headers} fonts={fonts} selected={selected} onSelect={setSelected} onMove={(id, x, y) => patch(id, { x, y })} onMoveEnd={() => setHistory(seal)} canUndo={history.past.length > 0} canRedo={history.future.length > 0} onUndo={() => setHistory(undo)} onRedo={() => setHistory(redo)} record={index} total={rows.length} onRecord={setRecord} onLongest={longest} zoom={zoom} onZoom={setZoom} onFullscreen={toggleFull} onHelp={() => setHelp(true)} />
           ) : (
             <div className={styles.empty}>
-              <Illustration icon={<ImageIcon size={18} />} />
+              <Scene kind="design" />
               <h2>{column ? `Add the design for ${typeLabel}` : "Upload your certificate design"}</h2>
               <p>{column ? "Drop a file here. A type without a design is skipped." : "Drop a PNG, JPG or PDF here, with the name area left blank. Your files stay on this device."}</p>
               <Button onClick={() => picker.current?.click()}>Choose design</Button>
