@@ -31,5 +31,5 @@ export function attachmentName(base: string, person: string) {
 /** A first draft that already points at this sheet's name column. */
 export function defaultMessage(headers: string[]) {
   const name = `{{ ${headers.find((h) => /name/i.test(h)) ?? headers[0] ?? "Name"} }}`;
-  return { subject: `Your certificate, ${name}`, body: `Hello ${name},\n\nCongratulations. Your certificate is attached to this email as a PDF.\n\nThank you.` };
+  return { subject: `Your certificate, ${name}`, body: `<p>Hello ${name},</p><p>Congratulations. Your certificate is attached to this email as a PDF.</p><p>Thank you.</p>` };
 }

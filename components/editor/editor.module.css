@@ -168,7 +168,11 @@
 .letter { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--wash); font-size: var(--text-sm); }
 .letter p { margin: 0; overflow-wrap: anywhere; }
 .letter b { margin-right: var(--space-2); }
-.letterBody { white-space: pre-wrap; max-height: 9em; overflow: auto; padding-block: var(--space-2); }
+.letterBody { max-height: 14em; overflow: auto; padding-block: var(--space-2); overflow-wrap: anywhere; }
+.letterBody p { margin: 0 0 0.75em; }
+.letterBody :is(ul, ol) { margin: 0 0 0.75em; padding-left: 1.5em; }
+.letterBody a { color: var(--navy); text-decoration: underline; }
+.letterBody > :last-child { margin-bottom: 0; }
 .notice { margin: 0; padding: var(--space-2) var(--space-3); background: var(--gold); color: var(--navy); font-size: var(--text-sm); }
 .results { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--wash); font-size: var(--text-sm); }
 .results p { margin: 0; }
@@ -178,3 +182,30 @@
 @media (max-width: 899px) { .footButtons > button { flex: 1 1 100%; } }
 /* Light buttons on the navy bar would lose their white text, so they take the bar's own lighter navy. */
 .reviewFoot { --secondary: #2f3c63; }
+
+/* The email message box: a toolbar over a box that is typed in. */
+.rich { display: flex; flex-direction: column; min-width: 0; }
+.richLabel { margin-bottom: var(--space-2); font-size: var(--text-sm); font-weight: 500; }
+.richBar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border-strong); border-bottom: 0; background: var(--wash); }
+.richBar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 36px; min-height: 36px; padding: 0 var(--space-2); border: 0; background: transparent; color: var(--navy); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.richBar button:hover:not(:disabled) { background: var(--mist); }
+.richBar button[aria-pressed="true"] { background: var(--navy); color: #ffffff; }
+.richBar button:disabled { opacity: 0.5; cursor: not-allowed; }
+.richBar :is(button, select):focus-visible, .richLink :is(button, input):focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.richField { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-left: auto; padding-left: var(--space-2); color: var(--navy); }
+.richField select { width: 7rem; min-height: 36px; text-overflow: ellipsis; padding: 0 var(--space-1); border: 0; background: transparent; color: var(--navy); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.richLink { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-strong); border-bottom: 0; background: var(--wash); }
+.richLink input { flex: 1 1 180px; min-width: 0; min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); background: #ffffff; color: var(--navy); font: inherit; font-size: var(--text-sm); }
+.richLink button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 var(--space-3); border: 0; background: var(--navy); color: #ffffff; font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.richLink button[type="button"] { background: var(--mist); color: var(--navy); }
+.richBox { min-height: 150px; max-height: 320px; overflow: auto; padding: var(--space-3); border: 1px solid var(--border-strong); background: var(--surface); color: var(--foreground); font-size: var(--text-field); line-height: var(--leading-body); overflow-wrap: anywhere; }
+.richBox:focus-visible { border-color: var(--foreground); box-shadow: 0 0 0 3px var(--focus-ring); outline: 2px solid transparent; }
+.richBox[aria-invalid="true"] { border-color: var(--danger); }
+.richBox[contenteditable="false"] { background: var(--surface-muted); opacity: 0.6; cursor: not-allowed; }
+.richBox p { margin: 0 0 0.75em; }
+.richBox :is(ul, ol) { margin: 0 0 0.75em; padding-left: 1.5em; }
+.richBox a { color: var(--navy); text-decoration: underline; }
+.richHint, .richError { margin: 0; padding-top: var(--space-2); font-size: var(--text-xs); line-height: var(--leading-body); }
+.richHint { color: var(--text-muted); }
+.richError { color: var(--danger); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -1,7 +1,9 @@
 export interface Outgoing {
   to: string;
   subject: string;
-  body: string;
+  /** The same message twice: for mail apps that show only text, and the formatted one. */
+  text: string;
+  html: string;
   attachment: { name: string; bytes: Uint8Array };
 }
 

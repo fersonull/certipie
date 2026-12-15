@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FontInfo } from "@/lib/fonts";
 import { providers } from "@/lib/mail/providers";
 import { sendAll } from "@/lib/mail/send";
+import { asHtml, fillHtml, toEmail, toText } from "@/lib/mail/rich";
 import { attachmentName, defaultMessage, fill, findEmailColumn, isEmail, oneLine, unknownFields } from "@/lib/mail/template";
 import type { Job, Mailer, Result } from "@/lib/mail/types";
 import { buildPdf } from "@/lib/pdf";
@@ -26,7 +27,8 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   const [notice, setNotice] = useState("");
   const [column, setColumn] = useState(() => (saved.column && headers.includes(saved.column) ? saved.column : findEmailColumn(headers)));
   const [subject, setSubject] = useState(saved.subject ?? defaultMessage(headers).subject);
-  const [body, setBody] = useState(saved.body ?? defaultMessage(headers).body);
+  // Text saved before formatting existed is turned into paragraphs.
+  const [body, setBody] = useState(() => asHtml(saved.body ?? defaultMessage(headers).body));
   const [results, setResults] = useState<Map<number, Result>>(new Map());
   const [sending, setSending] = useState(false);
   const [batch, setBatch] = useState<number[]>([]);
@@ -44,15 +46,19 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   const recipients = useMemo(() => pages.map((page, id) => ({ id, page, to: (page.row[column] ?? "").trim() })), [pages, column]);
   const valid = recipients.filter((r) => isEmail(r.to));
   const invalid = recipients.filter((r) => !isEmail(r.to));
-  const unknown = unknownFields([subject, body], headers);
+  const unknown = unknownFields([subject, toText(body)], headers);
 
-  const message = async (r: (typeof recipients)[number], to = r.to) => ({
-    to,
-    subject: oneLine(fill(subject, r.page.row, headers)),
-    body: fill(body, r.page.row, headers),
-    attachment: { name: attachmentName(fileName, r.page.name), bytes: await buildPdf([r.page], headers, fonts) },
-  });
-  const preview = valid[0] && { to: valid[0].to, subject: oneLine(fill(subject, valid[0].page.row, headers)), body: fill(body, valid[0].page.row, headers), file: attachmentName(fileName, valid[0].page.name) };
+  const message = async (r: (typeof recipients)[number], to = r.to) => {
+    const html = fillHtml(body, r.page.row, headers);
+    return {
+      to,
+      subject: oneLine(fill(subject, r.page.row, headers)),
+      text: toText(html),
+      html: toEmail(html),
+      attachment: { name: attachmentName(fileName, r.page.name), bytes: await buildPdf([r.page], headers, fonts) },
+    };
+  };
+  const preview = valid[0] && { to: valid[0].to, subject: oneLine(fill(subject, valid[0].page.row, headers)), html: fillHtml(body, valid[0].page.row, headers), file: attachmentName(fileName, valid[0].page.name) };
 
   const signIn = async (choice: Mailer) => {
     setSigning(choice.id);

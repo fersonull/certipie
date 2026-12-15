@@ -57,7 +57,7 @@ export function outlook(clientId: string): Mailer {
         body: JSON.stringify({
           message: {
             subject: message.subject,
-            body: { contentType: "Text", content: message.body },
+            body: { contentType: "HTML", content: message.html },
             toRecipients: [{ emailAddress: { address: message.to } }],
             attachments: [{ "@odata.type": "#microsoft.graph.fileAttachment", name: message.attachment.name, contentType: "application/pdf", contentBytes: toBase64(message.attachment.bytes) }],
           },

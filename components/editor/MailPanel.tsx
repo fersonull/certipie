@@ -5,7 +5,7 @@ import { Download, LogOut, Mail as MailIcon, RotateCcw, Send, Square } from "luc
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { Select } from "@/components/arc/select/select";
-import { Textarea } from "@/components/arc/textarea/textarea";
+import { RichText } from "./RichText";
 import type { Mail } from "./useMail";
 import styles from "./editor.module.css";
 
@@ -55,15 +55,15 @@ export function MailFields({ mail }: { mail: Mail }) {
       )}
 
       <Input label="Subject" value={mail.subject} onChange={(e) => mail.setSubject(e.target.value)} disabled={mail.sending} />
-      <Textarea label="Message" rows={6} value={mail.body} onChange={(e) => mail.setBody(e.target.value)} disabled={mail.sending}
-        description="Put {{ column names }} where each person's details go."
+      <RichText label="Message" value={mail.body} onChange={mail.setBody} fields={mail.headers} disabled={mail.sending}
+        description="Use Field to put each person's details in. The certificate is attached as a PDF."
         error={mail.unknown.length ? `No column matches ${mail.unknown.map((u) => `{{ ${u} }}`).join(", ")}.` : undefined} />
 
       {mail.preview && (
         <div className={styles.letter} aria-label="Preview of the first email">
           <p><b>To</b> {mail.preview.to}</p>
           <p><b>Subject</b> {mail.preview.subject}</p>
-          <p className={styles.letterBody}>{mail.preview.body}</p>
+          <div className={styles.letterBody} dangerouslySetInnerHTML={{ __html: mail.preview.html }} />
           <p><b>Attached</b> {mail.preview.file}</p>
         </div>
       )}
