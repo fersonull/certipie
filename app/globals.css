@@ -8,8 +8,12 @@
   --wash: #f3f4f7;
   --gold: oklch(76% 0.14 80);
   --foreground: var(--navy);
-  --text-secondary: #565f7c;
-  --text-muted: #6d7590;
+  --text-secondary: #46506e;
+  --text-muted: #565f7c;
+  /* Nothing is set below 13px, and Hanken keeps its own spacing at small sizes. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --tracking-body: 0em;
   --surface-muted: var(--wash);
   --border: var(--mist);
   --border-subtle: var(--wash);

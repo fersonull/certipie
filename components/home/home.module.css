@@ -53,7 +53,7 @@
 .paper .headline { font-size: max(2rem, 6.4cqw); max-width: 15ch; }
 .certTitle { font-family: var(--serif); font-size: max(1.0625rem, 5cqw); line-height: 1.1; }
 /* About half an em a character, so 160cqw over the length keeps the name on one line. */
-.paper .name { width: 100%; margin-block: 3cqw 0.6cqw; font-family: var(--serif); font-size: min(8.5cqw, calc(165cqw / var(--chars))); line-height: 1.25; white-space: nowrap; }
+.paper .name { width: 100%; margin-block: 3cqw 0.6cqw; font-family: var(--serif); font-size: min(8.5cqw, calc(165cqw / var(--chars))); line-height: 10.625cqw; white-space: nowrap; }
 .paper .reason { max-width: 44ch; font-size: max(0.8125rem, 2cqw); color: var(--soft); }
 .stamp { position: absolute; right: 8%; bottom: 10%; padding: 1cqw 3cqw; background: var(--navy); color: var(--paper); font-family: var(--serif); font-size: max(1rem, 5cqw); transform: rotate(-9deg); animation: stamp 260ms ease-out both; }
 .paper[data-kind="none"] > :not(.stamp) { opacity: 0.4; }
@@ -70,7 +70,7 @@
 .sheet caption { padding-bottom: 8px; font-weight: 600; text-align: left; }
 .sheet th { padding: 8px 14px; background: var(--navy); color: var(--paper); font-weight: 500; text-align: left; }
 .sheet td { padding: 9px 14px; background: #f3f4f7; transition: background-color 250ms; }
-.sheet tr[data-current] td, .sheet tr[data-done] td { background: var(--gold); font-weight: 600; }
+.sheet tr[data-current] td, .sheet tr[data-done] td { background: var(--gold); }
 .output { display: grid; width: min(100%, 56svh * 1.414); margin-inline: auto; padding: clamp(14px, 3vw, 36px); background: var(--mist); box-sizing: content-box; max-width: calc(100% - 2 * clamp(14px, 3vw, 36px)); }
 .sheetPage { grid-area: 1 / 1; animation: deal 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .output[data-stacked] .paper { outline: 5px solid var(--mist); }
@@ -138,7 +138,7 @@
   .hero { min-height: 100svh; }
   .award .paper { aspect-ratio: auto; min-height: min(62svh, 560px); padding: 40px 20px; }
   .award .seal { width: 56px; margin-bottom: 16px; }
-  .award .name { font-size: min(13cqw, calc(175cqw / var(--chars))); margin-block: 32px 12px; }
+  .award .name { font-size: min(13cqw, calc(175cqw / var(--chars))); line-height: 16.25cqw; margin-block: 32px 12px; }
   .try .button { flex: 1 1 100%; }
   .story { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .stage { align-self: stretch; justify-content: flex-start; gap: 12px; height: auto; top: 0; z-index: 2; padding-block: 12px; background: var(--paper); }

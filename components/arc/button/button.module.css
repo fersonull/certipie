@@ -10,7 +10,7 @@
 .labelContent { display: inline-flex; flex: none; align-items: center; }
 .labelPhase { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); white-space: nowrap; }
 .labelPhase svg { flex: none; }
-.primary { color: var(--action-ink, var(--background)); background: var(--action, var(--foreground)); border-color: var(--action, var(--foreground)); font-weight: 600; }
+.primary { color: var(--action-ink, var(--background)); background: var(--action, var(--foreground)); border-color: var(--action, var(--foreground)); }
 .secondary { color: var(--foreground); background: var(--secondary, var(--mist)); border-color: transparent; }
 .ghost { color: var(--text-secondary); background: transparent; border-color: transparent; }
 .danger { color: #fff; background: var(--danger); border-color: var(--danger); }

@@ -142,7 +142,7 @@ export function Canvas({ design, tags, row, headers, fonts, selected, onSelect, 
         <Button variant="ghost" size="sm" aria-label="Redo" disabled={!canRedo} onClick={onRedo}><Redo2 size={16} /></Button>
         <span className={styles.divider} aria-hidden="true" />
         <Button variant="ghost" size="sm" aria-label="Zoom out" onClick={() => onZoom(zoomBy(0.8))}><Minus size={16} /></Button>
-        <Button variant="ghost" size="sm" onClick={() => onZoom(() => 1)}>{zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}%`}</Button>
+        <Button variant="ghost" size="sm" className={styles.zoom} onClick={() => onZoom(() => 1)}>{zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}%`}</Button>
         <Button variant="ghost" size="sm" aria-label="Zoom in" onClick={() => onZoom(zoomBy(1.25))}><Plus size={16} /></Button>
         <span className={styles.divider} aria-hidden="true" />
         <Button variant="ghost" size="sm" aria-label="Full screen (F)" onClick={onFullscreen}><Maximize size={16} /></Button>

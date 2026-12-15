@@ -8,14 +8,15 @@
 /* Sidebars scroll without showing a bar. */
 .left, .right { position: relative; scrollbar-width: none; }
 .left::-webkit-scrollbar, .right::-webkit-scrollbar { display: none; }
-/* The button sits level with the section heading; a collapsed sidebar is a rail holding only that button. */
+/* The button sits level with the section heading. A closed sidebar takes no room, leaving only its button over the canvas. */
 .collapse, .drawerOpen { position: absolute; z-index: 1; top: 8px; right: var(--space-2); }
 .drawerOpen { display: none; }
-.app[data-left="closed"] .columns { --left: 52px; }
-.app[data-right="closed"] .columns { --right: 52px; }
-.app[data-left="closed"] .left, .app[data-right="closed"] .right { overflow: hidden; padding-inline: 0; }
+.app[data-left="closed"] .columns { --left: 0px; }
+.app[data-right="closed"] .columns { --right: 0px; }
+.app[data-left="closed"] .left, .app[data-right="closed"] .right { z-index: 2; overflow: visible; padding: 0; }
 .app[data-left="closed"] .left > :not(.collapse), .app[data-right="closed"] .right > :not(.collapse) { display: none; }
-.app[data-left="closed"] .left > .collapse, .app[data-right="closed"] .right > .collapse { right: 4px; }
+.app[data-left="closed"] .left > .collapse { right: auto; left: 8px; background: var(--surface); }
+.app[data-right="closed"] .right > .collapse { right: 8px; background: var(--surface); }
 .home { display: inline-flex; color: inherit; text-decoration: none; }
 .blank { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--space-3) 0; }
 .main { position: relative; }
@@ -30,12 +31,13 @@
 .pair { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .row { width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; background: var(--wash); color: inherit; font: inherit; font-size: var(--text-sm); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.row[aria-pressed="true"] { background: var(--gold); font-weight: 600; }
+.row[aria-pressed="true"] { background: var(--gold); }
+.row[aria-pressed="true"] :is(.number, small) { color: var(--navy); }
 
 .canvas { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2); }
 .divider { width: 12px; }
-.counter { font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.counter { min-width: 15ch; text-align: center; font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .viewport { flex: 1; min-height: 0; margin: var(--space-3); container-type: size; overflow: auto; display: flex; touch-action: pan-x pan-y; }
 .page { margin: auto; flex: none; background: white; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .page text { font-kerning: none; white-space: pre; pointer-events: none; }
@@ -70,16 +72,20 @@
 .review { display: flex; flex-direction: column; width: min(calc(100vw - var(--space-8)), 1040px); max-height: calc(100dvh - var(--space-8)); overflow: hidden; }
 .review > :last-child { display: flex; flex-direction: column; min-height: 0; padding: 0; }
 .reviewForm { display: flex; flex-direction: column; min-height: 0; }
-.reviewBody { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-4); align-items: start; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-6); }
+.reviewBody { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-6); }
 .reviewSide { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .reviewPage { min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 240px; padding: var(--space-4); background: var(--mist); }
-.reviewFoot { display: flex; flex: none; align-items: flex-end; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-6); --foreground: #ffffff; --text-secondary: #d3d6e4; --focus-outline: var(--gold); background: var(--navy); color: var(--foreground); }
+.reviewFoot { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-6); --foreground: #ffffff; --text-secondary: #d3d6e4; --text-muted: #c3c8da; --focus-outline: var(--gold); background: var(--navy); color: var(--foreground); }
 .reviewFoot input { border-color: transparent; background: #ffffff; color: var(--navy); }
+.reviewFoot input::placeholder { color: #565f7c; }
 .reviewFoot > :first-child { flex: 1; max-width: 360px; }
-.reviewFoot > button { margin-bottom: 22px; }
+/* Level with the field under its label, however long the note below the field gets. */
+.reviewFoot > button { margin-top: calc(var(--text-sm) * var(--leading-body) + var(--space-2)); }
 .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 34dvh; overflow: auto; }
 .people .row { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; }
-.people small { margin-left: auto; color: var(--text-secondary); }
+/* The name takes the room and wraps between words; the type beside it never breaks. */
+.people .row > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.people small { flex: none; white-space: nowrap; font-size: var(--text-xs); color: var(--text-secondary); }
 .number { min-width: 3ch; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .keys { display: grid; gap: var(--space-2); margin: 0; }
 .keys div { display: flex; align-items: baseline; gap: var(--space-2); }
@@ -101,19 +107,19 @@
   .reviewPage { min-height: 160px; }
   .reviewFoot { flex-direction: column; align-items: stretch; gap: var(--space-3); padding-inline: var(--space-4); }
   .reviewFoot > :first-child { max-width: none; }
-  .reviewFoot > button { margin-bottom: 0; }
+  .reviewFoot > button { margin-top: 0; }
   .keys div { flex-direction: column; align-items: stretch; gap: 0; }
   .keys dd { text-align: left; }
 }
 @media (pointer: coarse) { .fullBar span { display: none; } }
 
 @media (max-width: 1199px) {
-  .columns, .app[data-right] .columns { --right: 52px; }
+  .columns, .app[data-right] .columns { --right: 0px; }
   .columns { --left: 264px; }
-  .app[data-left="closed"] .columns { --left: 52px; }
-  .right { overflow: hidden; padding-inline: 0; }
+  .app[data-left="closed"] .columns { --left: 0px; }
+  .right, .app[data-right] .right { z-index: 2; overflow: visible; padding: 0; border: 0; }
   .right > *, .app[data-right] .right > * { display: none; }
-  .right > .drawerOpen, .app[data-right] .right > .drawerOpen { display: block; right: 4px; }
+  .right > .drawerOpen, .app[data-right] .right > .drawerOpen { display: block; right: 8px; background: var(--surface); }
   .tabletOnly { display: inline-flex; }
 }
 @media (max-width: 767px) {
@@ -146,3 +152,5 @@
 .dot { color: oklch(70% 0.14 80); }
 .ribbon { fill: oklch(62% 0.12 80); }
 .core { fill: var(--background); }
+/* Wide enough for any percentage, so the buttons beside it stay put. */
+.zoom { min-width: 4.5rem; font-variant-numeric: tabular-nums; }
