@@ -8,7 +8,7 @@ import { BottomSheet } from "@/components/arc/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Drawer, DrawerContent } from "@/components/arc/drawer/drawer";
-import { ToastStack, ToastStackProvider, useToastStack } from "@/components/arc/toast-stack/toast-stack";
+import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { firstTab, readBook, type Tab } from "@/lib/data";
 import { loadDesign, type Design } from "@/lib/design";
 import { FAMILIES, fontId, measure, parseFont, pickFont, type Family, type FontInfo, type Style } from "@/lib/fonts";
@@ -55,12 +55,7 @@ const message = (error: unknown) => {
 };
 
 export default function Editor() {
-  return (
-    <ToastStackProvider>
-      <Workspace />
-      <ToastStack />
-    </ToastStackProvider>
-  );
+  return <Workspace />;
 }
 
 function Workspace() {

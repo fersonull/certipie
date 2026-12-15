@@ -29,13 +29,11 @@ interface Props {
   fileName: string;
   onFileName: (name: string) => void;
   onDownload: (pages: ReviewPage[]) => void;
-  /** Tells the page whether emails are going out, so leaving can ask first. */
-  onSending: (sending: boolean) => void;
   onError: (error: unknown) => void;
 }
 
 /** Choose which rows to make, and look at any of them, before handing them out. */
-export function GenerateView({ pages, skipped, headers, fonts, busy, fileName, onFileName, onDownload, onSending, onError }: Props) {
+export function GenerateView({ pages, skipped, headers, fonts, busy, fileName, onFileName, onDownload, onError }: Props) {
   const [mode, setMode] = useState("download");
   const total = pages.length;
   const [range, setRange] = useState({ from: 1, to: total });
@@ -57,7 +55,6 @@ export function GenerateView({ pages, skipped, headers, fonts, busy, fileName, o
   }, [shown?.row]);
 
   const mail = useMail(chosen, headers, fonts, fileName, onError);
-  useEffect(() => { onSending(mail.sending); }, [onSending, mail.sending]);
 
   const count = (names: string[]) => [...new Set(names)].map((name) => [name, names.filter((n) => n === name).length] as const);
 

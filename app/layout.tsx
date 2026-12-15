@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Gloock, Hanken_Grotesk } from "next/font/google";
 import "@/components/arc/foundation.css";
+import { ToastStack, ToastStackProvider } from "@/components/arc/toast-stack/toast-stack";
+import { OutboxToast } from "@/components/editor/OutboxToast";
 import "./globals.css";
 
 const text = Hanken_Grotesk({ variable: "--font-text", subsets: ["latin", "latin-ext"] });
@@ -16,7 +18,14 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${text.variable} ${serif.variable}`}>
-      <body>{children}</body>
+      <body>
+        {/* One notification stack for the whole site, so progress from a send stays visible on every page. */}
+        <ToastStackProvider>
+          {children}
+          <ToastStack />
+          <OutboxToast />
+        </ToastStackProvider>
+      </body>
     </html>
   );
 }

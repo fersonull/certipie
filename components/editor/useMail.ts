@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { FontInfo } from "@/lib/fonts";
 import { accountKey, choose, defaultSenderName, driveKey, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account, type Session, type Store } from "@/lib/mail/accounts";
 import { folderName, resultsFileName } from "@/lib/mail/drive";
+import { describe, outbox } from "@/lib/mail/outbox";
 import { providers } from "@/lib/mail/providers";
 import { resultsCsv } from "@/lib/mail/results";
 import { asHtml, fillHtml, toEmail, toText } from "@/lib/mail/rich";
@@ -52,15 +53,15 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   // The folder made for this send is kept so retries and late copies land in the same place.
   const folderRef = useRef<Folder | null>(null);
   const making = useRef<Promise<Folder> | null>(null);
-  const [sending, setSending] = useState(false);
-  const [batch, setBatch] = useState<number[]>([]);
-  const stop = useRef<AbortController | null>(null);
+  const [working, setWorking] = useState(false);
+  // Sending carries on after leaving the page, so a page opened later must know something is still going out.
+  const going = useSyncExternalStore(outbox.subscribe, outbox.running, () => false);
+  const progress = useSyncExternalStore(outbox.subscribe, outbox.snapshot, () => null);
+  const sending = working || going;
 
   useEffect(() => {
     localStorage.setItem(MAIL_STORE, JSON.stringify({ subject, body, column, drive: driveOn, parents, subfolder }));
   }, [subject, body, column, driveOn, parents, subfolder]);
-  // Closing the window ends the sending.
-  useEffect(() => () => { stop.current?.abort(); }, []);
 
   const accounts = store.accounts.map((a) => ({ ...a, key: accountKey(a), live: !!sessions[accountKey(a)] && mailers.some((m) => m.id === a.provider), available: mailers.some((m) => m.id === a.provider) }));
   const active = accounts.find((a) => a.key === store.active);
@@ -227,10 +228,17 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
     const drive = saving ? mailer.drive : undefined;
     making.current = null;
     const control = new AbortController();
-    stop.current = control;
-    setSending(true);
+    const handle = outbox.begin({ kind: "emails", total: jobs.length, copy: !!drive, stop: () => control.abort() });
+    const tally = () => {
+      let sent = 0, failed = 0, copied = 0;
+      for (const j of jobs) {
+        const r = resultsRef.current.get(j.id);
+        if (r?.status === "sent") { sent += 1; if (r.saved === "yes") copied += 1; } else if (r?.status === "failed") failed += 1;
+      }
+      return { done: sent + failed, sent, failed, copied };
+    };
+    setWorking(true);
     setNotice("");
-    setBatch(jobs.map((j) => j.id));
     const cleared = new Map(resultsRef.current);
     for (const j of jobs) cleared.delete(j.id);
     resultsRef.current = cleared;
@@ -239,15 +247,25 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
       const outcome = await sendAll(mailer, token, jobs, {
         signal: control.signal,
         afterSend: drive ? (message) => upload(drive, driveToken, message.attachment) : undefined,
-        onResult: putResult,
+        onResult: (r) => { putResult(r); handle.update(tally()); },
       });
-      if (drive && folderRef.current) await saveSummary(drive, driveToken);
+      if (drive && folderRef.current) { handle.update({ summing: true }); await saveSummary(drive, driveToken); }
       if (outcome === "expired") { setSession(store.active, null); setNotice("Your sign-in ran out. Sign in again, then retry the ones that failed."); }
       if (outcome === "cancelled") setNotice("Stopped. The rest were not sent.");
+      const t = tally();
+      const notSaved = drive ? t.sent - t.copied : 0;
+      handle.finish({
+        status: outcome === "cancelled" ? "stopped" : outcome === "expired" ? "failed" : "done",
+        title: outcome === "expired" ? "Your sign-in ran out" : outcome === "cancelled" ? "Sending stopped" : `${t.sent} ${t.sent === 1 ? "email" : "emails"} sent`,
+        description: outcome === "expired" ? `${t.sent} sent. Sign in again, then retry the rest.` : outcome === "cancelled" ? `${t.sent} of ${jobs.length} sent.` : describe([[t.failed, "failed"], [drive ? t.copied : 0, "saved to Drive"], [notSaved, "not saved to Drive"]]) || "Everything went out.",
+        attention: t.failed > 0 || notSaved > 0,
+        csv: csvText(),
+      });
     } catch (e) {
+      handle.finish({ status: "failed", title: "Sending stopped by an error", description: e instanceof Error ? e.message : "Something went wrong.", attention: true, csv: csvText() });
       onError(e);
     } finally {
-      setSending(false);
+      setWorking(false);
     }
   };
 
@@ -266,10 +284,11 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
     const todo = recipients.filter((r) => resultsRef.current.get(r.id)?.status === "sent" && resultsRef.current.get(r.id)?.saved !== "yes");
     if (!todo.length) return;
     const control = new AbortController();
-    stop.current = control;
+    const handle = outbox.begin({ kind: "copies", total: todo.length, copy: true, stop: () => control.abort() });
+    let done = 0, saved = 0;
     making.current = null;
     setCopying(true);
-    setSending(true);
+    setWorking(true);
     setNotice("");
     try {
       for (const r of todo) {
@@ -278,15 +297,28 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
         try {
           await upload(drive, driveToken, (await message(r)).attachment);
           putResult({ ...before, saved: "yes", saveError: undefined });
+          saved += 1;
         } catch (e) {
           putResult({ ...before, saved: "no", saveError: e instanceof Error ? e.message : "Not saved." });
-          if (e instanceof MailError && (e.expired || e.missing)) break;
+          if (e instanceof MailError && (e.expired || e.missing)) { done += 1; handle.update({ done, copied: saved }); break; }
         }
+        done += 1;
+        handle.update({ done, copied: saved });
       }
-      if (folderRef.current) await saveSummary(drive, driveToken);
+      if (folderRef.current) { handle.update({ summing: true }); await saveSummary(drive, driveToken); }
+      handle.finish({
+        status: control.signal.aborted ? "stopped" : "done",
+        title: control.signal.aborted ? "Saving stopped" : `${saved} ${saved === 1 ? "copy" : "copies"} saved to Drive`,
+        description: saved < todo.length ? `${todo.length - saved} not saved.` : "Everything is in your Drive.",
+        attention: saved < todo.length,
+        csv: csvText(),
+      });
+    } catch (e) {
+      handle.finish({ status: "failed", title: "Saving copies stopped by an error", description: e instanceof Error ? e.message : "Something went wrong.", attention: true });
+      onError(e);
     } finally {
       setCopying(false);
-      setSending(false);
+      setWorking(false);
     }
   };
 
@@ -299,7 +331,7 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
   const csvText = () => resultsCsv(recipients.map((r) => ({ name: r.page.name, to: r.to, valid: isEmail(r.to), result: resultsRef.current.get(r.id) })), [...resultsRef.current.values()].some((r) => r.saved !== undefined));
 
   return {
-    headers, batch, mailers, mailer, accounts, active, address, senderName, setSenderName, signing, notice, signIn, use, signOut, remove,
+    headers, progress, mailers, mailer, accounts, active, address, senderName, setSenderName, signing, notice, signIn, use, signOut, remove,
     column, setColumn, subject, setSubject, body, setBody,
     recipients, valid, invalid, unknown, preview, results, sending, sent, failed, pending, copied, uncopied, copying, saveMissing,
     drive: {
@@ -323,7 +355,7 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
     /** The first certificate, to your own address, so you can see exactly what people will get. */
     test: async () => {
       if (!mailer || !valid[0]) return;
-      setSending(true);
+      setWorking(true);
       setNotice("");
       try {
         await mailer.send(await message(valid[0], address), token);
@@ -331,10 +363,10 @@ export function useMail(pages: ReviewPage[], headers: string[], fonts: Map<strin
       } catch (e) {
         setNotice(e instanceof Error ? e.message : "The test could not be sent.");
       } finally {
-        setSending(false);
+        setWorking(false);
       }
     },
-    stop: () => stop.current?.abort(),
+    stop: () => outbox.stop(),
     reset: () => { resultsRef.current = new Map(); setResults(resultsRef.current); dropFolder(); },
     csv: csvText,
   };

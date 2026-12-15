@@ -178,10 +178,11 @@ export function MailActions({ mail }: { mail: Mail }) {
   const where = mail.drive.parent?.name ?? "My Drive";
 
   if (mail.sending) {
-    const done = mail.batch.filter((id) => mail.results.has(id)).length;
+    const run = mail.progress;
     return (
       <div className={styles.handout}>
-        <p className={styles.footText} role="status">{mail.copying ? "Saving copies to Google Drive…" : `Sending… ${done} of ${mail.batch.length}${mail.drive.on ? ", saving a copy of each" : ""}`}</p>
+        <p className={styles.footText} role="status">{!run || run.status !== "running" ? "Working…" : run.summing ? "Saving the results list…" : run.kind === "copies" ? `Saving copies to Google Drive… ${run.done} of ${run.total}` : `Sending… ${run.done} of ${run.total}${run.copy ? ", saving a copy of each" : ""}`}</p>
+        <p className={styles.footText}>It carries on in the background, so you can leave this page. Progress shows in the corner.</p>
         <Button type="button" variant="secondary" onClick={mail.stop}><Square size={14} /> Stop</Button>
       </div>
     );

@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
-import { ToastStack, ToastStackProvider, useToastStack } from "@/components/arc/toast-stack/toast-stack";
+import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import type { FontInfo } from "@/lib/fonts";
 import { buildPdf } from "@/lib/pdf";
 import { findProblem } from "@/lib/problem";
@@ -54,12 +54,7 @@ async function prepare(visit: number): Promise<State> {
 }
 
 export default function GeneratePage() {
-  return (
-    <ToastStackProvider>
-      <Screen />
-      <ToastStack />
-    </ToastStackProvider>
-  );
+  return <Screen />;
 }
 
 function Screen() {
@@ -68,7 +63,6 @@ function Screen() {
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
-  const sending = useRef(false);
 
   // Leaving this page keeps it in memory, so the work is read again each time it is shown, not once.
   useEffect(() => {
@@ -85,21 +79,10 @@ function Screen() {
   }, []);
 
   const onError = useCallback((error: unknown) => toast({ id: failure(error), type: "error", title: failure(error) }), [toast]);
-  const onSending = useCallback((now: boolean) => { sending.current = now; }, []);
   const rename = (name: string) => { setFileName(name); saveFileName(name); };
 
-  // A reload or closing the tab would stop emails that are still going out.
-  useEffect(() => {
-    const ask = (e: BeforeUnloadEvent) => { if (sending.current) e.preventDefault(); };
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, []);
-
-  const leave = (e?: React.MouseEvent) => {
-    if (sending.current && !window.confirm("Emails are still being sent. Stop and leave?")) { e?.preventDefault(); return false; }
-    return true;
-  };
-  const back = () => { if (leave()) router.push("/editor"); };
+  // Sending carries on in the background, so leaving the page is always fine.
+  const back = () => router.push("/editor");
 
   const download = async (pages: ReviewPage[]) => {
     if (state.status !== "ready") return;
@@ -128,7 +111,7 @@ function Screen() {
   return (
     <div className={styles.sheetPage}>
       <header className={styles.header}>
-        <h1><Link href="/" aria-label="certipie home" className={styles.home} onClick={leave}><Logo /></Link></h1>
+        <h1><Link href="/" aria-label="certipie home" className={styles.home}><Logo /></Link></h1>
         <div className={styles.actions}>
           <Button variant="secondary" size="sm" onClick={back}><ArrowLeft size={16} /> Back to the editor</Button>
         </div>
@@ -139,7 +122,7 @@ function Screen() {
           <p>Choose the rows, check any of them, then download one PDF or email each person their own.</p>
         </div>
         {state.status === "ready" ? (
-          <GenerateView key={state.visit} pages={state.pages} skipped={state.skipped} headers={state.headers} fonts={state.fonts} busy={busy} fileName={fileName} onFileName={rename} onDownload={download} onSending={onSending} onError={onError} />
+          <GenerateView key={state.visit} pages={state.pages} skipped={state.skipped} headers={state.headers} fonts={state.fonts} busy={busy} fileName={fileName} onFileName={rename} onDownload={download} onError={onError} />
         ) : state.status === "empty" ? (
           <div className={styles.generateEmpty}>
             <p>{state.reason} Set it up in the editor first.</p>

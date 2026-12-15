@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { accountKey, choose, driveKey, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account } from "./mail/accounts.ts";
 import { folderName, multipartBody, resultsFileName } from "./mail/drive.ts";
 import { buildMime, encodeHeader, formatAddress } from "./mail/mime.ts";
+import { describe, outbox } from "./mail/outbox.ts";
 import { resultsCsv } from "./mail/results.ts";
 import { asHtml, fillHtml, sanitize, toEmail, toText } from "./mail/rich.ts";
 import { sendAll } from "./mail/send.ts";
@@ -244,4 +245,33 @@ test("keeps the pass for Drive beside the one for sending, and drops it the same
   assert.deepEqual(Object.keys(readSessions(tab, 2_000)).sort(), [key, driveKey(key)].sort());
   writeSession(tab, driveKey(key), null, 2_000);
   assert.deepEqual(Object.keys(readSessions(tab, 2_000)), [key]);
+});
+
+test("keeps track of what is going out, outside any page", () => {
+  let told = 0;
+  const off = outbox.subscribe(() => { told += 1; });
+  let stopped = 0;
+  const first = outbox.begin({ kind: "emails", total: 3, copy: true, stop: () => { stopped += 1; } });
+  assert.equal(outbox.running(), true);
+  first.update({ done: 1, sent: 1 });
+  assert.deepEqual([outbox.snapshot()?.done, outbox.snapshot()?.total], [1, 3]);
+  outbox.stop();
+  assert.equal(stopped, 1);
+  first.finish({ status: "stopped", title: "Sending stopped", description: "1 of 3 sent.", attention: true, csv: "x" });
+  assert.equal(outbox.running(), false);
+  assert.equal(outbox.snapshot()?.status, "stopped");
+  outbox.stop();
+  assert.equal(stopped, 1, "nothing to stop once it has ended");
+  // A run that was replaced can no longer change what is shown.
+  const second = outbox.begin({ kind: "copies", total: 1, copy: true, stop: () => {} });
+  first.update({ done: 99 });
+  assert.equal(outbox.snapshot()?.done, 0);
+  second.finish({ status: "done", title: "1 copy saved", description: "", attention: false });
+  assert.ok(told >= 5);
+  off();
+});
+
+test("puts the non-zero counts into a short sentence", () => {
+  assert.equal(describe([[0, "failed"], [2, "saved to Drive"], [1, "not saved"]]), "2 saved to Drive, 1 not saved");
+  assert.equal(describe([[0, "failed"]]), "");
 });
