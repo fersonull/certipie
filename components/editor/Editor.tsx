@@ -501,7 +501,7 @@ function Workspace() {
               <Illustration icon={<ImageIcon size={18} />} />
               <h2>{column ? `Add the design for ${typeLabel}` : "Upload your certificate design"}</h2>
               <p>{column ? "Drop a file here. A type without a design is skipped." : "Drop a PNG, JPG or PDF here, with the name area left blank. Your files stay on this device."}</p>
-              <Button variant="secondary" onClick={() => picker.current?.click()}>Choose design</Button>
+              <Button onClick={() => picker.current?.click()}>Choose design</Button>
               <input ref={picker} type="file" accept=".png,.jpg,.jpeg,.pdf" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) openDesign(file); e.target.value = ""; }} />
             </div>
           )}

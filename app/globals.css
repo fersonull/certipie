@@ -1,6 +1,37 @@
 *, *::before, *::after { box-sizing: border-box; }
-/* Arc's components read these two. */
-:root { --font-body: var(--font-text), system-ui, sans-serif; --font-display: var(--font-body); }
+/* Navy ink, white paper, mist between, and the gold of the logo's seal. Arc's components read these. */
+:root {
+  --font-body: var(--font-text), system-ui, sans-serif;
+  --font-display: var(--font-serif), Georgia, serif;
+  --navy: #1f2b4d;
+  --mist: #e7e8ee;
+  --wash: #f3f4f7;
+  --gold: oklch(76% 0.14 80);
+  --foreground: var(--navy);
+  --text-secondary: #565f7c;
+  --text-muted: #6d7590;
+  --surface-muted: var(--wash);
+  --border: var(--mist);
+  --border-subtle: var(--wash);
+  --border-strong: #aeb3c6;
+  --accent: var(--navy);
+  --accent-strong: #141c36;
+  --accent-subtle: rgb(31 43 77 / 0.08);
+  --accent-foreground: #ffffff;
+  --control-on: var(--navy);
+  --control-track: var(--mist);
+  --control-track-hover: #d6d9e3;
+  /* The main action of a screen. */
+  --action: var(--gold);
+  --action-ink: var(--navy);
+  /* Printed matter has square corners. */
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --radius-surface: 0px;
+  --radius-pill: 0px;
+}
+/* Titles of dialogs, drawers and sheets are set in the display face. */
+[role="dialog"] :is(h2, h3) { font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; }
 html, body { margin: 0; overscroll-behavior: none; }
 body { background: var(--background); color: var(--foreground); font-family: var(--font-body); font-size: var(--text-base); }
 
