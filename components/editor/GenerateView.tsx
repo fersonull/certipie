@@ -9,7 +9,7 @@ import { NumberField } from "@/components/arc/number-field/number-field";
 import type { FontInfo } from "@/lib/fonts";
 import { buildPdf, type PageJob } from "@/lib/pdf";
 import { pdfName } from "@/lib/templates";
-import { MailBar, MailFields } from "./MailPanel";
+import { MailActions, MailFields, MailPreview } from "./MailPanel";
 import { PdfPage } from "./PdfPage";
 import { useMail } from "./useMail";
 import styles from "./editor.module.css";
@@ -62,48 +62,57 @@ export function GenerateView({ pages, skipped, headers, fonts, busy, fileName, o
   const count = (names: string[]) => [...new Set(names)].map((name) => [name, names.filter((n) => n === name).length] as const);
 
   return (
-    <form className={styles.reviewForm} onSubmit={(e) => { e.preventDefault(); if (chosen.length && !busy) onDownload(chosen); }}>
+    <form className={styles.reviewForm} data-mode={mode} onSubmit={(e) => { e.preventDefault(); if (chosen.length && !busy) onDownload(chosen); }}>
       <div className={styles.reviewBody}>
-        <div className={styles.reviewPage}>{bytes && <PdfPage bytes={bytes} onError={onError} />}</div>
+        <div className={styles.previews}>
+          <div className={styles.reviewPage}>{bytes && <PdfPage bytes={bytes} onError={onError} />}</div>
+          {mode === "email" && <MailPreview mail={mail} />}
+        </div>
         <div className={styles.reviewSide}>
-          <SegmentedControl label="How to hand them out" fullWidth value={mode} onValueChange={setMode} options={[{ value: "download", label: "Download PDF" }, { value: "email", label: "Email each person" }]} />
-          <div className={styles.pair}>
-            <NumberField label="From row" min={1} max={total} value={from} onValueChange={(v) => setRange((r) => ({ from: v, to: Math.max(v, r.to) }))} />
-            <NumberField label="To row" min={1} max={total} value={to} onValueChange={(v) => setRange((r) => ({ from: Math.min(v, r.from), to: v }))} />
-          </div>
-          <p className={styles.note}>
-            {chosen.length} of {total}
-            {count(chosen.map((p) => p.type)).filter(([type]) => type).map(([type, n]) => `, ${type}: ${n}`)}
-          </p>
-          {mode === "email" ? <MailFields mail={mail} /> : (
-          <ol className={styles.people}>
-            {chosen.map((page, i) => (
-              <li key={from + i}>
-                <button type="button" className={styles.row} aria-pressed={page === shown} onClick={() => setFocus(from - 1 + i)}>
-                  <span className={styles.number}>{from + i}</span>
-                  <span>{page.name}</span>
-                  {page.type && <small>{page.type}</small>}
-                </button>
-              </li>
-            ))}
-          </ol>
-          )}
-          {mode === "download" && skipped.length > 0 && (
-            <details className={styles.note}>
-              <summary>{skipped.length} skipped</summary>
-              <ul>
-                {count(skipped.map((s) => s.reason)).map(([reason, n]) => <li key={reason}>{reason}: {n}</li>)}
-              </ul>
-            </details>
+          <section className={styles.block}>
+            <SegmentedControl label="How to hand them out" fullWidth value={mode} onValueChange={setMode} options={[{ value: "download", label: "Download PDF" }, { value: "email", label: "Email each person" }]} />
+          </section>
+          <section className={styles.block}>
+            <h3 className={styles.blockTitle}>Which rows</h3>
+            <div className={styles.pair}>
+              <NumberField label="From row" min={1} max={total} value={from} onValueChange={(v) => setRange((r) => ({ from: v, to: Math.max(v, r.to) }))} />
+              <NumberField label="To row" min={1} max={total} value={to} onValueChange={(v) => setRange((r) => ({ from: Math.min(v, r.from), to: v }))} />
+            </div>
+            <p className={styles.note}>
+              {chosen.length} of {total}
+              {count(chosen.map((p) => p.type)).filter(([type]) => type).map(([type, n]) => `, ${type}: ${n}`)}
+            </p>
+            {mode === "download" && (
+              <ol className={styles.people}>
+                {chosen.map((page, i) => (
+                  <li key={from + i}>
+                    <button type="button" className={styles.row} aria-pressed={page === shown} onClick={() => setFocus(from - 1 + i)}>
+                      <span className={styles.number}>{from + i}</span>
+                      <span>{page.name}</span>
+                      {page.type && <small>{page.type}</small>}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {mode === "download" && skipped.length > 0 && (
+              <details className={styles.note}>
+                <summary>{skipped.length} skipped</summary>
+                <ul>
+                  {count(skipped.map((s) => s.reason)).map(([reason, n]) => <li key={reason}>{reason}: {n}</li>)}
+                </ul>
+              </details>
+            )}
+          </section>
+          {mode === "email" && <MailFields mail={mail} />}
+          {mode === "email" ? <MailActions mail={mail} /> : (
+            <div className={styles.actions}>
+              <Input label="PDF name" value={fileName} placeholder="certificates" description={`Saves as ${pdfName(fileName)}`} onChange={(e) => onFileName(e.target.value)} />
+              <Button type="submit" loading={busy} disabled={!chosen.length}><Download size={16} /> Download {chosen.length === 1 ? "1 certificate" : `${chosen.length} certificates`}</Button>
+            </div>
           )}
         </div>
       </div>
-      {mode === "email" ? <MailBar mail={mail} /> : (
-      <div className={styles.reviewFoot}>
-        <Input label="PDF name" value={fileName} placeholder="certificates" description={`Saves as ${pdfName(fileName)}`} onChange={(e) => onFileName(e.target.value)} />
-        <Button type="submit" loading={busy} disabled={!chosen.length}><Download size={16} /> Download {chosen.length === 1 ? "1 certificate" : `${chosen.length} certificates`}</Button>
-      </div>
-      )}
     </form>
   );
 }

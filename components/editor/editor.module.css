@@ -68,23 +68,7 @@
 .fileBody svg { flex: none; color: var(--text-secondary); }
 .fileBody span { min-width: 0; overflow-wrap: anywhere; }
 
-/* The generate page. Only the middle scrolls, so the download stays at the bottom. */
-.generate { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
-.generateHead { padding: var(--space-5) var(--space-6) 0; }
-.generateHead h2 { margin: 0; font-family: var(--font-serif); font-size: var(--text-2xl); font-weight: 400; color: var(--navy); }
-.generateHead p { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
-.generateEmpty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); margin: 0; padding: var(--space-6); }
-.reviewForm { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.reviewBody { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-5); align-items: start; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-6); }
-.reviewPage .previewCanvas { max-height: calc(100dvh - 300px); }
-.reviewSide { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.reviewPage { min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 240px; padding: var(--space-4); background: var(--mist); }
-.reviewFoot { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-6); --foreground: #ffffff; --text-secondary: #d3d6e4; --text-muted: #c3c8da; --focus-outline: var(--gold); background: var(--navy); color: var(--foreground); }
-.reviewFoot input { border-color: transparent; background: #ffffff; color: var(--navy); }
-.reviewFoot input::placeholder { color: #565f7c; }
-.reviewFoot > :first-child { flex: 1; max-width: 360px; }
 /* Level with the field under its label, however long the note below the field gets. */
-.reviewFoot > button { margin-top: calc(var(--text-sm) * var(--leading-body) + var(--space-2)); }
 .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 34dvh; overflow: auto; }
 .people .row { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; }
 /* The name takes the room and wraps between words; the type beside it never breaks. */
@@ -107,11 +91,6 @@
 .fullBar:hover, .fullBar:focus-within { opacity: 1; }
 .fullBar span { font-size: var(--text-sm); color: var(--text-secondary); }
 @media (max-width: 767px) {
-  .reviewBody { grid-template-columns: minmax(0, 1fr); padding-inline: var(--space-4); }
-  .reviewPage { min-height: 160px; }
-  .reviewFoot { flex-direction: column; align-items: stretch; gap: var(--space-3); padding-inline: var(--space-4); }
-  .reviewFoot > :first-child { max-width: none; }
-  .reviewFoot > button { margin-top: 0; }
   .keys div { flex-direction: column; align-items: stretch; gap: 0; }
   .keys dd { text-align: left; }
 }
@@ -160,28 +139,11 @@
 .zoom { min-width: 4.5rem; font-variant-numeric: tabular-nums; }
 
 /* Emailing each person */
-.mail { display: flex; flex-direction: column; gap: var(--space-3); }
-.account { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--wash); }
-.account p { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; font-size: var(--text-sm); }
-.account span { min-width: 0; overflow-wrap: anywhere; }
-.signin { display: flex; flex-direction: column; gap: var(--space-2); }
-.letter { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--wash); font-size: var(--text-sm); }
-.letter p { margin: 0; overflow-wrap: anywhere; }
-.letter b { margin-right: var(--space-2); }
-.letterBody { max-height: 14em; overflow: auto; padding-block: var(--space-2); overflow-wrap: anywhere; }
-.letterBody p { margin: 0 0 0.75em; }
-.letterBody :is(ul, ol) { margin: 0 0 0.75em; padding-left: 1.5em; }
-.letterBody a { color: var(--navy); text-decoration: underline; }
-.letterBody > :last-child { margin-bottom: 0; }
 .notice { margin: 0; padding: var(--space-2) var(--space-3); background: var(--gold); color: var(--navy); font-size: var(--text-sm); }
 .results { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--wash); font-size: var(--text-sm); }
 .results p { margin: 0; }
 .results ul { margin: 0; padding-left: var(--space-4); max-height: 18dvh; overflow: auto; }
-.footText { flex: 1; align-self: center; margin: 0; min-width: 0; color: #ffffff; font-size: var(--text-sm); }
-.footButtons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
-@media (max-width: 899px) { .footButtons > button { flex: 1 1 100%; } }
 /* Light buttons on the navy bar would lose their white text, so they take the bar's own lighter navy. */
-.reviewFoot { --secondary: #2f3c63; }
 
 /* The email message box: a toolbar over a box that is typed in. */
 .rich { display: flex; flex-direction: column; min-width: 0; }
@@ -198,7 +160,7 @@
 .richLink input { flex: 1 1 180px; min-width: 0; min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); background: #ffffff; color: var(--navy); font: inherit; font-size: var(--text-sm); }
 .richLink button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 var(--space-3); border: 0; background: var(--navy); color: #ffffff; font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .richLink button[type="button"] { background: var(--mist); color: var(--navy); }
-.richBox { min-height: 150px; max-height: 320px; overflow: auto; padding: var(--space-3); border: 1px solid var(--border-strong); background: var(--surface); color: var(--foreground); font-size: var(--text-field); line-height: var(--leading-body); overflow-wrap: anywhere; }
+.richBox { min-height: 220px; max-height: 420px; overflow: auto; padding: var(--space-4); border: 1px solid var(--border-strong); background: var(--surface); color: var(--foreground); font-size: var(--text-field); line-height: var(--leading-body); overflow-wrap: anywhere; }
 .richBox:focus-visible { border-color: var(--foreground); box-shadow: 0 0 0 3px var(--focus-ring); outline: 2px solid transparent; }
 .richBox[aria-invalid="true"] { border-color: var(--danger); }
 .richBox[contenteditable="false"] { background: var(--surface-muted); opacity: 0.6; cursor: not-allowed; }
@@ -209,3 +171,47 @@
 .richHint { color: var(--text-muted); }
 .richError { color: var(--danger); }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The generate page scrolls like any page. Nothing is pinned to its edges. */
+.sheetPage { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; background: var(--surface); }
+.generate { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: var(--space-10) var(--space-6) calc(var(--space-10) * 2); }
+.generateHead { margin-bottom: var(--space-10); }
+.generateHead h2 { margin: 0; font-family: var(--font-serif); font-size: var(--text-3xl); font-weight: 400; color: var(--navy); }
+.generateHead p { margin: var(--space-2) 0 0; font-size: var(--text-base, 1rem); color: var(--text-secondary); }
+.generateEmpty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); margin: 0; }
+.reviewForm { display: block; }
+.reviewBody { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-10); align-items: start; }
+/* Writing an email gives the form the wider side, with what it will look like beside it. */
+.reviewForm[data-mode="email"] .reviewBody { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.reviewForm[data-mode="email"] .reviewSide { order: -1; }
+.previews { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+.reviewPage { min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 240px; padding: var(--space-6); background: var(--mist); }
+.reviewPage .previewCanvas { max-height: 62dvh; }
+.reviewSide { display: flex; flex-direction: column; gap: var(--space-10); min-width: 0; }
+.block { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.blockTitle { margin: 0; font-family: var(--font-serif); font-size: var(--text-xl); font-weight: 400; color: var(--navy); }
+.actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-4); padding: var(--space-6); background: var(--wash); }
+.footText { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
+.footButtons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.footButtons > button { flex: 1 1 auto; }
+.account { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--wash); }
+.account p { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; font-size: var(--text-sm); }
+.account span { min-width: 0; overflow-wrap: anywhere; }
+.signin { display: flex; flex-direction: column; gap: var(--space-3); }
+.letter { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6); background: var(--wash); font-size: var(--text-sm); }
+.letter dl { display: grid; gap: var(--space-2); margin: 0; }
+.letter dl div { display: flex; gap: var(--space-3); }
+.letter dt { flex: none; width: 5.5em; color: var(--text-secondary); }
+.letter dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  .generate { padding: var(--space-6) var(--space-4) var(--space-10); }
+  .generateHead { margin-bottom: var(--space-6); }
+  .reviewBody, .reviewForm[data-mode="email"] .reviewBody { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+  .reviewPage { padding: var(--space-3); min-height: 160px; }
+  .reviewSide { gap: var(--space-8); }
+}
+.letterBody { max-height: 28em; overflow: auto; padding: var(--space-5); background: var(--surface); font-size: var(--text-base, 1rem); line-height: 1.55; overflow-wrap: anywhere; }
+.letterBody p { margin: 0 0 0.85em; }
+.letterBody :is(ul, ol) { margin: 0 0 0.85em; padding-left: 1.5em; }
+.letterBody a { color: var(--navy); text-decoration: underline; }
+.letterBody > :last-child { margin-bottom: 0; }

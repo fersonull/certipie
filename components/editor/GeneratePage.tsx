@@ -25,7 +25,8 @@ interface Ready {
   pages: ReviewPage[];
   skipped: { name: string; reason: string }[];
 }
-type State = { status: "loading" } | { status: "empty"; reason: string } | ({ status: "ready" } & Ready);
+/** `visit` changes every time the page is opened, so what was chosen on an earlier visit is never carried over. */
+type State = { status: "loading" } | { status: "empty"; reason: string } | ({ status: "ready"; visit: number } & Ready);
 
 const failure = (error: unknown) => {
   console.warn(error);
@@ -33,7 +34,7 @@ const failure = (error: unknown) => {
 };
 
 /** Turns the saved work into the certificates to make, or says what is missing. */
-async function prepare(): Promise<State> {
+async function prepare(visit: number): Promise<State> {
   const work = await loadWork();
   const { data } = work;
   if (!Object.keys(work.designs).length) return { status: "empty", reason: "There is no certificate design yet." };
@@ -49,7 +50,7 @@ async function prepare(): Promise<State> {
   }));
   const skipped = planned.skipped.map((x) => ({ name: x.row[person], reason: x.reason }));
   const { fonts, families } = await loadFonts(work.slots, work.ownFonts);
-  return { status: "ready", work, fonts, families, headers, column, pages, skipped };
+  return { status: "ready", visit, work, fonts, families, headers, column, pages, skipped };
 }
 
 export default function GeneratePage() {
@@ -68,17 +69,19 @@ function Screen() {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const sending = useRef(false);
-  const started = useRef(false);
 
+  // Leaving this page keeps it in memory, so the work is read again each time it is shown, not once.
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    prepare()
+    let current = true;
+    queueMicrotask(() => current && setState({ status: "loading" }));
+    prepare(Date.now())
       .then((next) => {
+        if (!current) return;
         setState(next);
         if (next.status === "ready") setFileName(next.work.fileName);
       })
-      .catch((e) => setState({ status: "empty", reason: failure(e) }));
+      .catch((e) => current && setState({ status: "empty", reason: failure(e) }));
+    return () => { current = false; };
   }, []);
 
   const onError = useCallback((error: unknown) => toast({ id: failure(error), type: "error", title: failure(error) }), [toast]);
@@ -123,7 +126,7 @@ function Screen() {
   };
 
   return (
-    <div className={styles.app}>
+    <div className={styles.sheetPage}>
       <header className={styles.header}>
         <h1><Link href="/" aria-label="certipie home" className={styles.home} onClick={leave}><Logo /></Link></h1>
         <div className={styles.actions}>
@@ -136,7 +139,7 @@ function Screen() {
           <p>Choose the rows, check any of them, then download one PDF or email each person their own.</p>
         </div>
         {state.status === "ready" ? (
-          <GenerateView pages={state.pages} skipped={state.skipped} headers={state.headers} fonts={state.fonts} busy={busy} fileName={fileName} onFileName={rename} onDownload={download} onSending={onSending} onError={onError} />
+          <GenerateView key={state.visit} pages={state.pages} skipped={state.skipped} headers={state.headers} fonts={state.fonts} busy={busy} fileName={fileName} onFileName={rename} onDownload={download} onSending={onSending} onError={onError} />
         ) : state.status === "empty" ? (
           <div className={styles.generateEmpty}>
             <p>{state.reason} Set it up in the editor first.</p>

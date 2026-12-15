@@ -11,7 +11,7 @@ import styles from "./editor.module.css";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The right-hand side of the Generate window while the Email tab is open. */
+/** Who it is sent from, to whom, and what it says. */
 export function MailFields({ mail }: { mail: Mail }) {
   const { mailers, mailer, address, signing, notice } = mail;
   const done = mail.sent.length + mail.failed.length;
@@ -26,68 +26,89 @@ export function MailFields({ mail }: { mail: Mail }) {
   };
 
   return (
-    <div className={styles.mail}>
-      {mailer ? (
-        <div className={styles.account}>
-          <p><MailIcon size={16} /> <span>Sending as <strong>{address}</strong></span></p>
-          <Button type="button" variant="ghost" size="sm" disabled={mail.sending} onClick={mail.signOut}><LogOut size={14} /> Sign out</Button>
-        </div>
-      ) : mailers.length ? (
-        <div className={styles.signin}>
-          <p className={styles.note}>Sign in to the account the emails should come from. Your files go straight from this browser to your provider, not through us.</p>
-          {mailers.map((m) => (
-            <Button key={m.id} type="button" variant="secondary" loading={signing === m.id} disabled={!!signing} onClick={() => mail.signIn(m)}>
-              {m.id === "practice" ? m.label : `Sign in with ${m.label}`}
-            </Button>
-          ))}
-        </div>
-      ) : (
-        <p className={styles.note}>Email sending has not been set up on this site yet. The owner adds a Google or Microsoft client ID to turn it on.</p>
-      )}
-
-      <Select label="Email column" value={mail.column} onValueChange={mail.setColumn} placeholder="Choose the column" options={mail.headers.map((h) => ({ value: h, label: h }))}
-        description={mail.column ? `${plural(mail.valid.length, "person", "people")} with a valid address${mail.invalid.length ? `, ${mail.invalid.length} without` : ""}.` : "Pick the column that holds the addresses."} />
-      {mail.invalid.length > 0 && mail.column && (
-        <details className={styles.note}>
-          <summary>{plural(mail.invalid.length, "row")} will be skipped</summary>
-          <ul>{mail.invalid.slice(0, 30).map((r) => <li key={r.id}>{r.page.name}: {r.to || "no address"}</li>)}{mail.invalid.length > 30 && <li>and {mail.invalid.length - 30} more</li>}</ul>
-        </details>
-      )}
-
-      <Input label="Subject" value={mail.subject} onChange={(e) => mail.setSubject(e.target.value)} disabled={mail.sending} />
-      <RichText label="Message" value={mail.body} onChange={mail.setBody} fields={mail.headers} disabled={mail.sending}
-        description="Use Field to put each person's details in. The certificate is attached as a PDF."
-        error={mail.unknown.length ? `No column matches ${mail.unknown.map((u) => `{{ ${u} }}`).join(", ")}.` : undefined} />
-
-      {mail.preview && (
-        <div className={styles.letter} aria-label="Preview of the first email">
-          <p><b>To</b> {mail.preview.to}</p>
-          <p><b>Subject</b> {mail.preview.subject}</p>
-          <div className={styles.letterBody} dangerouslySetInnerHTML={{ __html: mail.preview.html }} />
-          <p><b>Attached</b> {mail.preview.file}</p>
-        </div>
-      )}
-
-      {notice && <p className={styles.notice} role="status">{notice}</p>}
-
-      {done > 0 && (
-        <div className={styles.results} role="status">
-          <p><strong>{plural(mail.sent.length, "email")} sent</strong>{mail.failed.length > 0 && `, ${mail.failed.length} failed`}</p>
-          {mail.failed.length > 0 && (
-            <ul>{mail.failed.map((r) => <li key={r.id}><b>{r.page.name}</b> {mail.results.get(r.id)?.error}</li>)}</ul>
-          )}
-          <div className={styles.pair}>
-            {mail.failed.length > 0 && <Button type="button" size="sm" variant="secondary" disabled={mail.sending || !mailer} onClick={mail.retry}><RotateCcw size={14} /> Retry failed</Button>}
-            <Button type="button" size="sm" variant="secondary" onClick={saveCsv}><Download size={14} /> Results as CSV</Button>
+    <>
+      <section className={styles.block}>
+        <h3 className={styles.blockTitle}>Send from</h3>
+        {mailer ? (
+          <div className={styles.account}>
+            <p><MailIcon size={16} /> <span>Sending as <strong>{address}</strong></span></p>
+            <Button type="button" variant="ghost" size="sm" disabled={mail.sending} onClick={mail.signOut}><LogOut size={14} /> Sign out</Button>
           </div>
-        </div>
+        ) : mailers.length ? (
+          <div className={styles.signin}>
+            <p className={styles.note}>Sign in to the account the emails should come from. Your files go straight from this browser to your provider, not through us.</p>
+            {mailers.map((m) => (
+              <Button key={m.id} type="button" variant="secondary" loading={signing === m.id} disabled={!!signing} onClick={() => mail.signIn(m)}>
+                {m.id === "practice" ? m.label : `Sign in with ${m.label}`}
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <p className={styles.note}>Email sending has not been set up on this site yet. The owner adds a Google or Microsoft client ID to turn it on.</p>
+        )}
+      </section>
+
+      <section className={styles.block}>
+        <h3 className={styles.blockTitle}>Send to</h3>
+        <Select label="Email column" value={mail.column} onValueChange={mail.setColumn} placeholder="Choose the column" options={mail.headers.map((h) => ({ value: h, label: h }))}
+          description={mail.column ? `${plural(mail.valid.length, "person", "people")} with a valid address${mail.invalid.length ? `, ${mail.invalid.length} without` : ""}.` : "Pick the column that holds the addresses."} />
+        {mail.invalid.length > 0 && mail.column && (
+          <details className={styles.note}>
+            <summary>{plural(mail.invalid.length, "row")} will be skipped</summary>
+            <ul>{mail.invalid.slice(0, 30).map((r) => <li key={r.id}>{r.page.name}: {r.to || "no address"}</li>)}{mail.invalid.length > 30 && <li>and {mail.invalid.length - 30} more</li>}</ul>
+          </details>
+        )}
+      </section>
+
+      <section className={styles.block}>
+        <h3 className={styles.blockTitle}>Write the email</h3>
+        <Input label="Subject" value={mail.subject} onChange={(e) => mail.setSubject(e.target.value)} disabled={mail.sending} />
+        <RichText label="Message" value={mail.body} onChange={mail.setBody} fields={mail.headers} disabled={mail.sending}
+          description="Use Field to put each person's details in. The certificate is attached as a PDF."
+          error={mail.unknown.length ? `No column matches ${mail.unknown.map((u) => `{{ ${u} }}`).join(", ")}.` : undefined} />
+      </section>
+
+      {(notice || done > 0) && (
+        <section className={styles.block} aria-live="polite">
+          {notice && <p className={styles.notice} role="status">{notice}</p>}
+          {done > 0 && (
+            <div className={styles.results} role="status">
+              <p><strong>{plural(mail.sent.length, "email")} sent</strong>{mail.failed.length > 0 && `, ${mail.failed.length} failed`}</p>
+              {mail.failed.length > 0 && (
+                <ul>{mail.failed.map((r) => <li key={r.id}><b>{r.page.name}</b> {mail.results.get(r.id)?.error}</li>)}</ul>
+              )}
+              <div className={styles.pair}>
+                {mail.failed.length > 0 && <Button type="button" size="sm" variant="secondary" disabled={mail.sending || !mailer} onClick={mail.retry}><RotateCcw size={14} /> Retry failed</Button>}
+                <Button type="button" size="sm" variant="secondary" onClick={saveCsv}><Download size={14} /> Results as CSV</Button>
+              </div>
+            </div>
+          )}
+        </section>
       )}
-    </div>
+    </>
   );
 }
 
-/** The bar along the bottom of the Generate window while the Email tab is open. */
-export function MailBar({ mail }: { mail: Mail }) {
+/** The first email as the person will see it. */
+export function MailPreview({ mail }: { mail: Mail }) {
+  if (!mail.preview) return null;
+  return (
+    <section className={styles.block}>
+      <h3 className={styles.blockTitle}>What the first person gets</h3>
+      <div className={styles.letter} aria-label="Preview of the first email">
+        <dl>
+          <div><dt>To</dt><dd>{mail.preview.to}</dd></div>
+          <div><dt>Subject</dt><dd>{mail.preview.subject}</dd></div>
+          <div><dt>Attached</dt><dd>{mail.preview.file}</dd></div>
+        </dl>
+        <div className={styles.letterBody} dangerouslySetInnerHTML={{ __html: mail.preview.html }} />
+      </div>
+    </section>
+  );
+}
+
+/** What to do next, at the end of the form. It scrolls with the page. */
+export function MailActions({ mail }: { mail: Mail }) {
   const [asking, setAsking] = useState(false);
   const count = mail.pending.length;
   const ready = !!mail.mailer && count > 0 && !mail.unknown.length && !!mail.subject.trim();
@@ -95,7 +116,7 @@ export function MailBar({ mail }: { mail: Mail }) {
   if (mail.sending) {
     const done = mail.batch.filter((id) => mail.results.has(id)).length;
     return (
-      <div className={styles.reviewFoot}>
+      <div className={styles.actions}>
         <p className={styles.footText} role="status">Sending… {done} of {mail.batch.length}</p>
         <Button type="button" variant="secondary" onClick={mail.stop}><Square size={14} /> Stop</Button>
       </div>
@@ -103,7 +124,7 @@ export function MailBar({ mail }: { mail: Mail }) {
   }
   if (asking) {
     return (
-      <div className={styles.reviewFoot}>
+      <div className={styles.actions}>
         <p className={styles.footText}>This sends {plural(count, "email")} from {mail.address}. It cannot be undone.</p>
         <div className={styles.footButtons}>
           <Button type="button" variant="secondary" onClick={() => setAsking(false)}>Back</Button>
@@ -113,7 +134,7 @@ export function MailBar({ mail }: { mail: Mail }) {
     );
   }
   return (
-    <div className={styles.reviewFoot}>
+    <div className={styles.actions}>
       <p className={styles.footText}>{!mail.mailer ? "Sign in to send." : !mail.column ? "Choose the email column." : mail.unknown.length ? "Fix the unknown fields first." : count ? "Send yourself a test first." : "Nothing left to send."}</p>
       <div className={styles.footButtons}>
         <Button type="button" variant="secondary" disabled={!mail.mailer || !mail.valid.length || !!mail.unknown.length} onClick={mail.test}>Send test to me</Button>
