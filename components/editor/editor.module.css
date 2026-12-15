@@ -6,9 +6,22 @@
 .left, .right { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-6); }
 .left { border-right: 1px solid var(--border); }
 .right { border-left: 1px solid var(--border); }
-.app[data-left="closed"] .columns { --left: 0px; }
-.app[data-right="closed"] .columns { --right: 0px; }
-.app[data-left="closed"] .left, .app[data-right="closed"] .right { visibility: hidden; overflow: hidden; padding-inline: 0; border: 0; }
+/* Sidebars scroll without showing a bar. */
+.left, .right { position: relative; scrollbar-width: none; }
+.left::-webkit-scrollbar, .right::-webkit-scrollbar { display: none; }
+/* The button sits level with the section heading; a collapsed sidebar is a rail holding only that button. */
+.collapse, .drawerOpen { position: absolute; z-index: 1; top: 8px; right: var(--space-2); }
+.drawerOpen { display: none; }
+.app[data-left="closed"] .columns { --left: 52px; }
+.app[data-right="closed"] .columns { --right: 52px; }
+.app[data-left="closed"] .left, .app[data-right="closed"] .right { overflow: hidden; padding-inline: 0; }
+.app[data-left="closed"] .left > :not(.collapse), .app[data-right="closed"] .right > :not(.collapse) { display: none; }
+.app[data-left="closed"] .left > .collapse, .app[data-right="closed"] .right > .collapse { right: 4px; }
+.home { display: inline-flex; color: inherit; text-decoration: none; }
+.blank { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--space-3) 0; }
+.main { position: relative; }
+.dropHere { position: absolute; z-index: 5; inset: var(--space-3); display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: var(--radius-panel); background: color-mix(in oklab, var(--surface) 90%, transparent); font-size: var(--text-sm); text-align: center; pointer-events: none; }
+.confirm { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
 .main { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface-muted); }
 
 .section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; flex: none; }
@@ -44,25 +57,23 @@
 .viewport[data-pan]:active { cursor: grabbing; }
 .types { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0; }
 
-/* Uploaded files, shown by their content. */
-.file { margin: 0; display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-panel); }
+/* Uploaded files, shown by their name. */
+.file { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-panel); }
 .file[data-over] { border-color: var(--accent); background: var(--accent-subtle); }
-.fileBody { display: grid; gap: var(--space-2); min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.thumb { display: block; max-width: 100%; max-height: 180px; margin: 0 auto; border: 1px solid var(--border); background: white; }
-.table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.75rem; text-align: left; }
-.table th, .table td { overflow: hidden; padding: 3px 4px; border-bottom: 1px solid var(--border); white-space: nowrap; text-overflow: ellipsis; }
-.table th { font-weight: 500; background: var(--surface-muted); }
-.fileHint { font-size: 0.75rem; color: var(--text-secondary); }
-.fileCaption { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.fileCaption > span { display: grid; min-width: 0; font-size: var(--text-sm); }
-.fileCaption strong { font-weight: 500; overflow-wrap: anywhere; }
-.fileCaption small { color: var(--text-secondary); }
+.fileBody { flex: 1; display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.fileBody svg { flex: none; color: var(--text-secondary); }
+.fileBody span { min-width: 0; overflow-wrap: anywhere; }
 
-/* Review before generating. */
-.review { width: min(calc(100vw - var(--space-8)), 960px); }
-.reviewBody { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+/* Review before generating. Only the middle scrolls, so the download stays at the bottom. */
+.review { display: flex; flex-direction: column; width: min(calc(100vw - var(--space-8)), 1040px); max-height: calc(100dvh - var(--space-8)); overflow: hidden; }
+.review > :last-child { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+.reviewForm { display: flex; flex-direction: column; min-height: 0; }
+.reviewBody { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-4); align-items: start; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-6); }
 .reviewSide { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.reviewPage { min-width: 0; }
+.reviewPage { min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 240px; padding: var(--space-3); border-radius: var(--radius-panel); background: var(--surface-muted); }
+.reviewFoot { display: flex; flex: none; align-items: flex-end; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
+.reviewFoot > :first-child { flex: 1; max-width: 360px; }
+.reviewFoot > button { margin-bottom: 22px; }
 .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 34dvh; overflow: auto; }
 .people .row { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; }
 .people small { margin-left: auto; color: var(--text-secondary); }
@@ -81,20 +92,28 @@
 .fullBar:hover, .fullBar:focus-within { opacity: 1; }
 .fullBar span { font-size: var(--text-sm); color: var(--text-secondary); }
 @media (max-width: 767px) {
-  .reviewBody { grid-template-columns: minmax(0, 1fr); }
+  .reviewBody { grid-template-columns: minmax(0, 1fr); padding-inline: var(--space-4); }
+  .reviewPage { min-height: 160px; }
+  .reviewFoot { flex-direction: column; align-items: stretch; gap: var(--space-3); padding-inline: var(--space-4); }
+  .reviewFoot > :first-child { max-width: none; }
+  .reviewFoot > button { margin-bottom: 0; }
   .keys div { flex-direction: column; gap: 0; }
   .keys dd { text-align: left; }
 }
 @media (pointer: coarse) { .fullBar span { display: none; } }
 
 @media (max-width: 1199px) {
-  .columns { --left: 264px; grid-template-columns: var(--left) minmax(0, 1fr); }
-  .right, .rightToggle { display: none; }
+  .columns, .app[data-right] .columns { --right: 52px; }
+  .columns { --left: 264px; }
+  .app[data-left="closed"] .columns { --left: 52px; }
+  .right { overflow: hidden; padding-inline: 0; }
+  .right > *, .app[data-right] .right > * { display: none; }
+  .right > .drawerOpen, .app[data-right] .right > .drawerOpen { display: block; right: 4px; }
   .tabletOnly { display: inline-flex; }
 }
 @media (max-width: 767px) {
-  .columns { grid-template-columns: minmax(0, 1fr); }
-  .left, .tabletOnly, .wide, .leftToggle { display: none; }
+  .columns, .app[data-left] .columns { grid-template-columns: minmax(0, 1fr); }
+  .left, .right, .app[data-left] .left, .tabletOnly, .wide { display: none; }
   .phoneOnly { display: inline-flex; }
   .header { padding-inline: var(--space-3); }
   .bar { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); }

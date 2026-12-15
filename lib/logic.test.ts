@@ -6,7 +6,7 @@ import { FAMILIES, fontId, measure, missingCharacters, parseFont, pickFont, type
 import { change, redo, seal, start, undo } from "./history.ts";
 import { anchorFor, boxLeft, layout } from "./layout.ts";
 import { buildPdf, type DesignSource } from "./pdf.ts";
-import { plan, typeValues } from "./templates.ts";
+import { pdfName, plan, typeValues } from "./templates.ts";
 import { matchColumn, plainText, TAG_DEFAULTS, toggleMark, toRuns, unmatched, upgrade, usableRows, type Tag } from "./tags.ts";
 
 const file = (name: string) => new Uint8Array(readFileSync(new URL("../public/fonts/" + name, import.meta.url)));
@@ -156,4 +156,10 @@ test("puts different designs, with their own page sizes, in one PDF", async () =
   const job = (design: DesignSource) => ({ design, tags: [tag], row: { Name: "Ana" } });
   const out = await PDFDocument.load(await buildPdf([job(wide), job(tall), job(wide)], headers, fonts));
   assert.deepEqual(out.getPages().map((p) => p.getWidth()), [842, 400, 842]);
+});
+
+test("makes a safe PDF name", () => {
+  assert.equal(pdfName("Ethical Hacking"), "Ethical Hacking.pdf");
+  assert.equal(pdfName("  Batch 1/2: \"final\".PDF "), "Batch 1 2 final.pdf");
+  assert.equal(pdfName(" .. "), "certificates.pdf");
 });

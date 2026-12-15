@@ -3,7 +3,8 @@ import type { DesignSource } from "./pdf.ts";
 
 export interface Design extends DesignSource {
   name: string;
-  /** Object URL of a screen-sized picture of the design. */
+  /** A screen-sized picture of the design, and its object URL. The URL is made again after a reload. */
+  picture: Blob;
   preview: string;
 }
 
@@ -54,7 +55,8 @@ export async function loadDesign(file: File): Promise<Design> {
     const { width, height } = page.getCropBox();
     const canvas = document.createElement("canvas");
     await renderPdf(bytes, canvas, previewSide);
-    return { name: file.name, kind: "pdf", bytes, width, height, preview: URL.createObjectURL(await toBlob(canvas, "image/png")) };
+    const picture = await toBlob(canvas, "image/png");
+    return { name: file.name, kind: "pdf", bytes, width, height, picture, preview: URL.createObjectURL(picture) };
   }
 
   if (!/^image\/(png|jpeg)$/.test(file.type)) throw new Error("Upload a PNG, JPG or PDF file.");
@@ -63,7 +65,7 @@ export async function loadDesign(file: File): Promise<Design> {
   const jpg = file.type === "image/jpeg";
   // JPEGs are redrawn so camera rotation and CMYK colour come out as they look on screen.
   const source = jpg ? new Uint8Array(await (await toBlob(drawn(bitmap, 1), "image/jpeg", 0.95)).arrayBuffer()) : bytes;
-  const preview = await toBlob(drawn(bitmap, Math.min(1, previewSide / long)), "image/png");
+  const picture = await toBlob(drawn(bitmap, Math.min(1, previewSide / long)), "image/png");
   const scale = LONG_SIDE / long;
-  return { name: file.name, kind: jpg ? "jpg" : "png", bytes: source, width: bitmap.width * scale, height: bitmap.height * scale, preview: URL.createObjectURL(preview) };
+  return { name: file.name, kind: jpg ? "jpg" : "png", bytes: source, width: bitmap.width * scale, height: bitmap.height * scale, picture, preview: URL.createObjectURL(picture) };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { DragEvent, KeyboardEvent } from "react";
+import type { DragEvent, KeyboardEvent, ReactNode } from "react";
 import { ArrowUp, CircleAlert, File as FileIcon, FileArchive, FileImage, FilePlay, FileText, RotateCw, X } from "lucide-react";
 import { AnimatePresence, animate, motion, useIsPresent, useMotionTemplate, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring, useTransform } from "motion/react";
 import type { HTMLMotionProps, TargetAndTransition, Transition } from "motion/react";
@@ -29,6 +29,8 @@ export type FileDropzoneProps = {
   note?: string;
   /** Label while files hover over the target. */
   dropLabel?: string;
+  /** Added to our copy: the icon on the front sheet, saying what kind of file belongs here. */
+  icon?: ReactNode;
   /** Once the list holds this many files, the prompt folds to a slim bar so the list has room. A file dragged over brings the icon back. */
   compactAt?: number;
 };
@@ -199,7 +201,7 @@ function FileRow({ item, reduce, delay, fresh, canRetry, onRemove, onRetry, remo
   </motion.li>;
 }
 
-export function FileDropzone({ accept, multiple = true, maxFiles = 5, onFilesChange, label = "Add files", description = "Drop files here or choose from your device", defaultItems, onUpload, maxSize, listPlacement = "below", note, dropLabel, compactAt }: FileDropzoneProps) {
+export function FileDropzone({ accept, multiple = true, maxFiles = 5, onFilesChange, label = "Add files", description = "Drop files here or choose from your device", defaultItems, onUpload, maxSize, listPlacement = "below", note, dropLabel, icon, compactAt }: FileDropzoneProps) {
   const [items, setItems] = useState<FileDropzoneItem[]>(() => defaultItems ?? []);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
@@ -424,7 +426,7 @@ export function FileDropzone({ accept, multiple = true, maxFiles = 5, onFilesCha
           <span className={styles.sheets} aria-hidden="true">
             <span className={styles.sheet} data-sheet="back" />
             <span className={styles.sheet} data-sheet="side" />
-            <span className={styles.sheet} data-sheet="front"><ArrowUp size={14} strokeWidth={2} /></span>
+            <span className={styles.sheet} data-sheet="front">{icon ?? <ArrowUp size={14} strokeWidth={2} />}</span>
           </span>
         </motion.span>}</AnimatePresence>
         <strong className={styles.label}><TextSwap text={dragging ? dropCopy : label} className={styles.labelText} reduce={reduce} /></strong>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Download, Eye, Files, Minimize, PanelLeft, PanelRight, SlidersHorizontal, Tags } from "lucide-react";
+import Link from "next/link";
+import { Check, Download, Eye, Files, Image as ImageIcon, Minimize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, SlidersHorizontal, Tags } from "lucide-react";
 import { BottomSheet } from "@/components/arc/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
@@ -13,14 +14,16 @@ import { FAMILIES, fontId, measure, missingCharacters, parseFont, pickFont, type
 import { change, redo, seal, start, undo } from "@/lib/history";
 import { anchorFor } from "@/lib/layout";
 import { buildPdf } from "@/lib/pdf";
-import { plan, typeKey, typeValues, type Planned, type TypeValue } from "@/lib/templates";
+import { clear, load, save } from "@/lib/store";
+import { pdfName, plan, typeKey, typeValues, type Planned, type TypeValue } from "@/lib/templates";
 import { plainText, TAG_DEFAULTS, toRuns, unmatched, upgrade, usableRows, type Row, type Tag } from "@/lib/tags";
-import { Canvas, clamp, zoomBy } from "./Canvas";
+import { Canvas, clamp } from "./Canvas";
 import { GenerateDialog, type ReviewPage } from "./GenerateDialog";
 import { PdfPage } from "./PdfPage";
 import { SHORTCUTS, useShortcuts } from "./useShortcuts";
 import { FilesPanel, TagSettings, TagsPanel } from "./panels";
 import { Logo } from "./Logo";
+import { Illustration } from "./Illustration";
 import styles from "./editor.module.css";
 
 const STORE = "certi.tags.v2";
@@ -31,6 +34,10 @@ type Slots = Record<string, Tag[]>;
 type Side = "left" | "right";
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 type Sheet = "files" | "tags" | "settings" | null;
+type Data = { name: string; headers: string[]; rows: Row[] };
+type SavedFont = { id: string; label: string; file: string; bytes: Uint8Array };
+const SHEETS = /\.(xlsx|xls|csv)$/i;
+const DESIGNS = /\.(png|jpe?g|pdf)$/i;
 
 async function register(font: FontInfo) {
   const face = new FontFace(`cert-${font.id}`, font.source.slice().buffer);
@@ -59,7 +66,7 @@ function Workspace() {
   const [setError] = useState(() => (text: string) => { toast({ id: text, type: "error", title: text }); });
   /** One design per slot. The slot is "" when everyone shares a design. */
   const [designs, setDesigns] = useState<Record<string, Design>>({});
-  const [data, setData] = useState<{ name: string; headers: string[]; rows: Row[] }>();
+  const [data, setData] = useState<Data>();
   const [chosenColumn, setColumn] = useState("");
   const [picked, setPicked] = useState("");
   const [history, setHistory] = useState(() => start<Slots>({}));
@@ -97,7 +104,12 @@ function Workspace() {
   const [help, setHelp] = useState(false);
   const clip = useRef<Tag | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const restored = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [fileName, setFileName] = useState("");
+  const [clearing, setClearing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [ownFiles, setOwnFiles] = useState<SavedFont[]>([]);
+  const started = useRef(false);
 
   const families = [...FAMILIES, ...own];
 
@@ -119,19 +131,53 @@ function Workspace() {
     return pending;
   };
 
+  const addOwnFont = async ({ id, label, file, bytes }: SavedFont) => {
+    const font = parseFont(id, bytes);
+    // An uploaded font is its own family with one style.
+    const regular = { ...font, id: fontId(id, "regular") };
+    await register(regular);
+    setFonts((all) => new Map(all).set(regular.id, regular));
+    setOwn((all) => [...all.filter((f) => f.id !== id), { id, label, files: { regular: file } }]);
+    setOwnFiles((all) => [...all.filter((f) => f.id !== id), { id, label, file, bytes }]);
+  };
+
+  /** Brings back the work saved in this browser. */
+  const restore = async () => {
+    const known = new Set(FAMILIES.map((f) => f.id));
+    try {
+      const [savedDesigns, savedData, savedFonts] = await Promise.all([load<Record<string, Design>>("designs"), load<Data>("data"), load<SavedFont[]>("fonts")]);
+      for (const font of savedFonts ?? []) {
+        await addOwnFont(font);
+        known.add(font.id);
+      }
+      // One design may serve several slots, and stays one object with one picture.
+      for (const item of new Set(Object.values(savedDesigns ?? {}))) item.preview = URL.createObjectURL(item.picture);
+      // Anything uploaded while this was loading wins.
+      setDesigns((now) => ({ ...savedDesigns, ...now }));
+      setData((now) => now ?? savedData);
+    } catch {
+      toast({ id: "save", type: "warning", title: "Saved files could not be read", description: "Upload them again. This browser may be blocking storage." });
+    }
+    try {
+      const clean = (saved: Tag[]) => saved.map(upgrade).map((t) => (known.has(t.font) ? t : { ...t, font: "lato" }));
+      const stored = JSON.parse(localStorage.getItem(STORE) ?? "null") as { column: string; slots: Slots } | null;
+      const slots = stored?.slots ?? { "": JSON.parse(localStorage.getItem(OLD_STORE) ?? "[]") as Tag[] };
+      const ui = JSON.parse(localStorage.getItem(UI_STORE) ?? "{}");
+      setColumn(stored?.column ?? "");
+      setHistory(start(Object.fromEntries(Object.entries(slots).map(([key, saved]) => [key, clean(saved)]))));
+      setClosed({ left: !!ui.left, right: !!ui.right });
+      setPicked(ui.picked ?? "");
+      setFileName(ui.fileName ?? "");
+    } catch { /* A damaged or blocked store just means starting fresh. */ }
+    setReady(true);
+  };
+
   useEffect(() => {
-    // Read after the first render so the server and browser markup match.
-    queueMicrotask(() => {
-      try {
-        const clean = (saved: Tag[]) => saved.map(upgrade).map((t) => (FAMILIES.some((f) => f.id === t.font) ? t : { ...t, font: "lato" }));
-        const stored = JSON.parse(localStorage.getItem(STORE) ?? "null") as { column: string; slots: Slots } | null;
-        const slots = stored?.slots ?? { "": JSON.parse(localStorage.getItem(OLD_STORE) ?? "[]") as Tag[] };
-        setColumn(stored?.column ?? "");
-        setHistory(start(Object.fromEntries(Object.entries(slots).map(([key, saved]) => [key, clean(saved)]))));
-        setClosed((now) => ({ ...now, ...JSON.parse(localStorage.getItem(UI_STORE) ?? "{}") }));
-      } catch { /* A damaged or blocked store just means starting fresh. */ }
-      restored.current = true;
-    });
+    // Once only: coming back from another page keeps the state and runs effects again.
+    if (started.current) return;
+    started.current = true;
+    queueMicrotask(restore);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const used = [...new Set(Object.values(history.present).flat().map((t) => t.font))].join();
@@ -140,12 +186,20 @@ function Workspace() {
   }, [used, setError]);
 
   useEffect(() => {
-    if (!restored.current) return;
+    if (!ready) return;
     try {
       localStorage.setItem(STORE, JSON.stringify({ column: chosenColumn, slots: history.present }));
-      localStorage.setItem(UI_STORE, JSON.stringify(closed));
+      localStorage.setItem(UI_STORE, JSON.stringify({ ...closed, picked, fileName }));
     } catch { /* Storage can be unavailable in private windows. */ }
-  }, [history.present, chosenColumn, closed]);
+  }, [ready, history.present, chosenColumn, closed, picked, fileName]);
+
+  // Files are too large for localStorage, so they go to IndexedDB.
+  const [keep] = useState(() => (key: string, value: unknown) => {
+    save(key, value).catch(() => toast({ id: "save", type: "warning", title: "Could not save on this device", description: "This work will be lost if the page reloads." }));
+  });
+  useEffect(() => { if (ready) keep("designs", Object.keys(designs).length ? designs : undefined); }, [ready, designs, keep]);
+  useEffect(() => { if (ready) keep("data", data); }, [ready, data, keep]);
+  useEffect(() => { if (ready) keep("fonts", ownFiles.length ? ownFiles : undefined); }, [ready, ownFiles, keep]);
 
   // A file dropped beside a drop target would otherwise make the browser open it and lose the work.
   useEffect(() => {
@@ -228,18 +282,38 @@ function Workspace() {
   });
   const addFont = (file: File) => attempt(async () => {
     const id = `own-${file.name.replace(/\W+/g, "-")}`;
-    let font: FontInfo;
+    const font = { id, label: file.name.replace(/\.[^.]+$/, ""), file: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
     try {
-      font = parseFont(id, new Uint8Array(await file.arrayBuffer()));
+      await addOwnFont(font);
     } catch {
       throw new Error(`${file.name} is not a font this app can read. Use a .ttf or .otf file.`);
     }
-    // An uploaded font is its own family with one style.
-    const regular = { ...font, id: fontId(id, "regular") };
-    await register(regular);
-    setFonts((all) => new Map(all).set(regular.id, regular));
-    setOwn((all) => [...all.filter((f) => f.id !== id), { id, label: file.name.replace(/\.[^.]+$/, ""), files: { regular: file.name } }]);
     if (selected) patch(selected, { font: id });
+  });
+  /** Takes files dropped on the middle of the page, each to where its kind belongs. */
+  const dropFiles = (dropped: FileList) => {
+    for (const file of dropped) {
+      if (SHEETS.test(file.name)) openData(file);
+      else if (DESIGNS.test(file.name)) openDesign(file);
+      else setError(`${file.name} is not a design or a spreadsheet. Use PNG, JPG, PDF, XLSX, XLS or CSV.`);
+    }
+  };
+  const clearSaved = () => attempt(async () => {
+    await clear();
+    for (const key of [STORE, OLD_STORE]) localStorage.removeItem(key);
+    for (const url of new Set(Object.values(designs).map((d) => d.preview))) URL.revokeObjectURL(url);
+    setDesigns({});
+    setData(undefined);
+    setOwn([]);
+    setOwnFiles([]);
+    setColumn("");
+    setPicked("");
+    setFileName("");
+    setSelected(null);
+    setRecord(0);
+    setHistory(start<Slots>({}));
+    setClearing(false);
+    setSheet(null);
   });
 
   const add = (text: string) => {
@@ -321,12 +395,12 @@ function Workspace() {
       try {
         const bytes = await buildPdf(pages, headers, fonts, (done) => update("progress", { description: `${done} of ${pages.length}` }));
         const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
-        const link = Object.assign(document.createElement("a"), { href: url, download: "certificates.pdf" });
+        const link = Object.assign(document.createElement("a"), { href: url, download: pdfName(fileName) });
         document.body.append(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
-        update("progress", { type: "success", title: "certificates.pdf downloaded", description: pages.length === 1 ? "1 certificate" : `${pages.length} certificates` });
+        update("progress", { type: "success", title: `${pdfName(fileName)} downloaded`, description: pages.length === 1 ? "1 certificate" : `${pages.length} certificates` });
         setReviewing(false);
       } catch (e) {
         dismiss("progress");
@@ -365,7 +439,6 @@ function Workspace() {
     },
     undo: () => setHistory(undo),
     redo: () => setHistory(redo),
-    zoom: (factor) => setZoom(factor === "fit" ? () => 1 : zoomBy(factor)),
     record: (step) => setRecord(clamp(index + step, 0, Math.max(0, rows.length - 1))),
     toggleSide,
     fullscreen: toggleFull,
@@ -380,7 +453,7 @@ function Workspace() {
   }, [full]);
 
   const designLabel = column ? `Design for ${typeLabel}` : "Certificate design";
-  const files = <FilesPanel design={design} designLabel={designLabel} data={data} columns={columns} column={column} onColumn={chooseColumn} onDesign={openDesign} onData={openData} onRemoveDesign={() => setDesigns((all) => drop(all, slot))} onRemoveData={() => { setData(undefined); setRecord(0); }} onError={setError} />;
+  const files = <FilesPanel design={design} designLabel={designLabel} data={data} columns={columns} column={column} onColumn={chooseColumn} onDesign={openDesign} onData={openData} onRemoveDesign={() => setDesigns((all) => drop(all, slot))} onRemoveData={() => { setData(undefined); setRecord(0); }} onClear={Object.keys(designs).length || data || tags.length ? () => { setSheet(null); setClearing(true); } : undefined} onError={setError} />;
   const copyFrom = values.filter((v) => v.key !== slot && history.present[v.key]?.length).map((v) => ({ value: v.key, label: v.label }));
   const copyTags = (from: string) => { setTags(() => history.present[from].map((t) => ({ ...t }))); setSelected(null); };
   const tagList = <TagsPanel headers={headers} tags={tags} selected={selected} hasDesign={!!design} copyFrom={copyFrom} onCopy={copyTags} onAdd={add} onSelect={(id) => { setSelected(id); setSheet(null); }} />;
@@ -389,27 +462,29 @@ function Workspace() {
   return (
     <div className={styles.app} data-settings={sheet === "settings" || undefined} data-left={closed.left ? "closed" : undefined} data-right={closed.right ? "closed" : undefined} data-full={full || undefined}>
       <header className={styles.header}>
+        <h1><Link href="/" aria-label="certipie home" className={styles.home}><Logo /></Link></h1>
         <div className={styles.actions}>
-          <span className={styles.leftToggle}>
-            <Button variant="ghost" size="sm" aria-label="Toggle left sidebar ([)" aria-pressed={!closed.left} onClick={() => toggleSide("left")}><PanelLeft size={18} /></Button>
-          </span>
-          <h1><Logo /></h1>
-        </div>
-        <div className={styles.actions}>
-          <span className={styles.tabletOnly}>
-            <Button variant="secondary" size="sm" onClick={() => setSheet("settings")}><SlidersHorizontal size={16} /> Settings</Button>
-          </span>
           <Button variant="secondary" size="sm" aria-label="Preview page" disabled={busy} onClick={showPage}><Eye size={16} /> <span className={styles.wide}>Preview page</span></Button>
           <Button size="sm" loading={busy} onClick={review}><Download size={16} /> Generate PDF</Button>
-          <span className={styles.rightToggle}>
-            <Button variant="ghost" size="sm" aria-label="Toggle right sidebar (])" aria-pressed={!closed.right} onClick={() => toggleSide("right")}><PanelRight size={18} /></Button>
-          </span>
         </div>
       </header>
 
       <div className={styles.columns}>
-        <aside className={styles.left}>{files}{tagList}</aside>
-        <main className={styles.main}>
+        <aside className={styles.left}>
+          <span className={styles.collapse}>
+            <Button variant="ghost" size="sm" aria-label={closed.left ? "Show left sidebar ([)" : "Hide left sidebar ([)"} aria-expanded={!closed.left} onClick={() => toggleSide("left")}>
+              {closed.left ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </Button>
+          </span>
+          {files}{tagList}
+        </aside>
+        <main
+          className={styles.main}
+          onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setDragging(true); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); dropFiles(e.dataTransfer.files); }}
+        >
+          {dragging && <div className={styles.dropHere}><Illustration icon={<ImageIcon size={18} />} />Drop to add a design or a spreadsheet</div>}
           {column && (
             <div className={styles.types} role="group" aria-label="Certificate type">
               {values.map((v) => (
@@ -422,19 +497,26 @@ function Workspace() {
           {design ? (
             <Canvas design={design} tags={tags} row={rows[index]} headers={headers} fonts={fonts} selected={selected} onSelect={setSelected} onMove={(id, x, y) => patch(id, { x, y })} onMoveEnd={() => setHistory(seal)} canUndo={history.past.length > 0} canRedo={history.future.length > 0} onUndo={() => setHistory(undo)} onRedo={() => setHistory(redo)} record={index} total={rows.length} onRecord={setRecord} onLongest={longest} zoom={zoom} onZoom={setZoom} onFullscreen={toggleFull} onHelp={() => setHelp(true)} />
           ) : (
-            <div
-              className={styles.empty}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) openDesign(file); }}
-            >
+            <div className={styles.empty}>
+              <Illustration icon={<ImageIcon size={18} />} />
               <h2>{column ? `Add the design for ${typeLabel}` : "Upload your certificate design"}</h2>
-              <p>{column ? "Drop a file here. A type without a design is skipped." : "PNG, JPG or PDF, with the name area left blank. Your files stay on this device."}</p>
+              <p>{column ? "Drop a file here. A type without a design is skipped." : "Drop a PNG, JPG or PDF here, with the name area left blank. Your files stay on this device."}</p>
               <Button variant="secondary" onClick={() => picker.current?.click()}>Choose design</Button>
               <input ref={picker} type="file" accept=".png,.jpg,.jpeg,.pdf" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) openDesign(file); e.target.value = ""; }} />
             </div>
           )}
         </main>
-        <aside className={styles.right}>{settings}</aside>
+        <aside className={styles.right}>
+          <span className={styles.collapse}>
+            <Button variant="ghost" size="sm" aria-label={closed.right ? "Show settings sidebar (])" : "Hide settings sidebar (])"} aria-expanded={!closed.right} onClick={() => toggleSide("right")}>
+              {closed.right ? <PanelRightOpen size={18} /> : <PanelRightClose size={18} />}
+            </Button>
+          </span>
+          <span className={styles.drawerOpen}>
+            <Button variant="ghost" size="sm" aria-label="Open tag settings" onClick={() => setSheet("settings")}><PanelRightOpen size={18} /></Button>
+          </span>
+          {settings}
+        </aside>
       </div>
 
       <nav className={styles.bar} aria-label="Panels">
@@ -450,7 +532,16 @@ function Workspace() {
         </div>
       )}
 
-      <GenerateDialog open={reviewing} pages={reviewPages} skipped={made?.skipped.map((x) => ({ name: x.row[person], reason: x.reason })) ?? []} headers={headers} fonts={fonts} busy={busy} onDownload={download} onClose={() => setReviewing(false)} onError={showError} />
+      <GenerateDialog open={reviewing} pages={reviewPages} skipped={made?.skipped.map((x) => ({ name: x.row[person], reason: x.reason })) ?? []} headers={headers} fonts={fonts} busy={busy} fileName={fileName} onFileName={setFileName} onDownload={download} onClose={() => setReviewing(false)} onError={showError} />
+
+      <Dialog open={clearing} onOpenChange={setClearing}>
+        <DialogContent title="Clear saved work?" description="Removes the designs, spreadsheet, fonts and tags saved in this browser. It cannot be undone.">
+          <div className={styles.confirm}>
+            <Button variant="secondary" onClick={() => setClearing(false)}>Keep it</Button>
+            <Button variant="danger" onClick={clearSaved}>Clear everything</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent title="Keyboard shortcuts">

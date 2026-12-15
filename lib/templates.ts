@@ -43,3 +43,9 @@ export function plan(rows: Row[], column: string, tags: Record<string, Tag[]>, h
   }
   return { pages, skipped };
 }
+
+/** A safe file name for the download: no characters that file systems refuse, always ending in .pdf. */
+export function pdfName(value: string) {
+  const name = value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().replace(/\.pdf$/i, "").replace(/^[.\s]+|[.\s]+$/g, "").slice(0, 120);
+  return `${name || "certificates"}.pdf`;
+}

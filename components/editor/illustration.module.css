@@ -1,0 +1,9 @@
+.sheets { position: relative; display: block; flex: none; width: 44px; height: 54px; margin: 8px auto 16px; }
+.sheet { position: absolute; inset: 0; display: grid; place-items: center; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; background: var(--surface); color: var(--text-secondary); transition: transform var(--duration-spring) var(--ease-spring); }
+.sheet:nth-child(1) { transform: translate(-11px, 3px) rotate(-11deg); }
+.sheet:nth-child(2) { transform: translate(11px, 3px) rotate(11deg); }
+.sheet:nth-child(3) { box-shadow: var(--shadow-raised); }
+.sheets:hover .sheet:nth-child(1) { transform: translate(-15px, 3px) rotate(-16deg); }
+.sheets:hover .sheet:nth-child(2) { transform: translate(15px, 3px) rotate(16deg); }
+.sheets:hover .sheet:nth-child(3) { transform: translateY(-3px); }
+@media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }

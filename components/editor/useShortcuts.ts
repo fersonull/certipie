@@ -12,7 +12,6 @@ export interface Actions {
   format: (style: "bold" | "italic" | "underline") => void;
   undo: () => void;
   redo: () => void;
-  zoom: (factor: number | "fit") => void;
   record: (step: number) => void;
   toggleSide: (side: "left" | "right") => void;
   fullscreen: () => void;
@@ -27,7 +26,6 @@ export const SHORTCUTS: [string, string][] = [
   ["Ctrl + Z, Ctrl + Shift + Z", "Undo, redo"],
   ["Scroll wheel or trackpad", "Zoom the design"],
   ["Drag the background", "Move around a zoomed design"],
-  ["Ctrl + plus, minus, 0", "Zoom in, out, fit"],
   ["Page Up, Page Down", "Previous or next record"],
   ["[ and ]", "Show or hide the left or right sidebar"],
   ["F", "Full screen"],
@@ -57,9 +55,6 @@ export function useShortcuts(actions: Actions) {
       if (e.target instanceof Element && e.target.closest(OWN_KEYS)) return;
 
       if (mod) {
-        if (key === "=" || key === "+") return run(() => a.zoom(1.25));
-        if (key === "-") return run(() => a.zoom(0.8));
-        if (key === "0") return run(() => a.zoom("fit"));
         if (key === "v") { if (a.paste()) e.preventDefault(); return; }
         if (!a.hasTag) return;
         // Leave a normal text copy alone.

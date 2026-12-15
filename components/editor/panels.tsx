@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Italic, Plus, Trash2, Underline } from "lucide-react";
+import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, FileImage, FileSpreadsheet, Image as ImageIcon, Italic, Plus, Sheet, SlidersHorizontal, Tag as TagIcon, Trash2, Underline } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { ColorPicker } from "@/components/arc/color-picker/color-picker";
 import { FileDropzone } from "@/components/arc/file-dropzone/file-dropzone";
@@ -14,9 +14,10 @@ import type { Design } from "@/lib/design";
 import type { Family } from "@/lib/fonts";
 import { matchColumn, placeholders, toggleMark, type Align, type Row, type Tag, type TextCase } from "@/lib/tags";
 import { FilePreview } from "./FilePreview";
+import { Illustration } from "./Illustration";
 import styles from "./editor.module.css";
 
-export function FilesPanel({ design, designLabel, data, columns, column, onColumn, onDesign, onData, onRemoveDesign, onRemoveData, onError }: {
+export function FilesPanel({ design, designLabel, data, columns, column, onColumn, onDesign, onData, onRemoveDesign, onRemoveData, onClear, onError }: {
   design?: Design;
   designLabel: string;
   data?: { name: string; headers: string[]; rows: Row[] };
@@ -28,33 +29,27 @@ export function FilesPanel({ design, designLabel, data, columns, column, onColum
   onData: (file: File) => void;
   onRemoveDesign: () => void;
   onRemoveData: () => void;
+  /** Given when there is saved work to remove. */
+  onClear?: () => void;
   onError: (text: string) => void;
 }) {
-  const shown = data?.headers.slice(0, 3) ?? [];
   return (
     <section className={styles.section}>
       <h2>Files</h2>
       {design ? (
-        <FilePreview label={designLabel} name={design.name} detail={`${Math.round(design.width)} × ${Math.round(design.height)} pt`} accept=".png,.jpg,.jpeg,.pdf" onFile={onDesign} onRemove={onRemoveDesign} onError={onError}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL */}
-          <img src={design.preview} alt="" className={styles.thumb} />
-        </FilePreview>
+        <FilePreview label={designLabel} name={design.name} icon={<FileImage size={18} aria-hidden="true" />} accept=".png,.jpg,.jpeg,.pdf" onFile={onDesign} onRemove={onRemoveDesign} onError={onError} />
       ) : (
-        <FileDropzone key={designLabel} label={designLabel} description="PNG, JPG or PDF" accept=".png,.jpg,.jpeg,.pdf" multiple={false} onFilesChange={(f) => f[0] && onDesign(f[0])} />
+        <FileDropzone key={designLabel} icon={<ImageIcon size={14} />} label={designLabel} description="PNG, JPG or PDF" note="Drop or click to choose" accept=".png,.jpg,.jpeg,.pdf" multiple={false} onFilesChange={(f) => f[0] && onDesign(f[0])} />
       )}
       {data ? (
-        <FilePreview label="Excel data" name={data.name} detail={`${data.rows.length} rows, ${data.headers.length} columns`} accept=".xlsx,.xls,.csv" onFile={onData} onRemove={onRemoveData} onError={onError}>
-          <table className={styles.table}>
-            <thead><tr>{shown.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>{data.rows.slice(0, 4).map((row, i) => <tr key={i}>{shown.map((h) => <td key={h}>{row[h]}</td>)}</tr>)}</tbody>
-          </table>
-        </FilePreview>
+        <FilePreview label="Excel data" name={data.name} icon={<FileSpreadsheet size={18} aria-hidden="true" />} accept=".xlsx,.xls,.csv" onFile={onData} onRemove={onRemoveData} onError={onError} />
       ) : (
-        <FileDropzone label="Excel data" description="First row is the headers" accept=".xlsx,.xls,.csv" multiple={false} onFilesChange={(f) => f[0] && onData(f[0])} />
+        <FileDropzone icon={<Sheet size={14} />} label="Excel data" description="XLSX, XLS or CSV" note="First row is the headers" accept=".xlsx,.xls,.csv" multiple={false} onFilesChange={(f) => f[0] && onData(f[0])} />
       )}
       {data && columns.length > 0 && (
         <Select label="Different design by column" value={column || NONE} options={[{ value: NONE, label: "None, one design" }, ...columns.map((h) => ({ value: h, label: h }))]} onValueChange={(v) => onColumn(v === NONE ? "" : v)} />
       )}
+      {onClear && <Button variant="ghost" size="sm" onClick={onClear}><Trash2 size={14} /> Clear saved work</Button>}
     </section>
   );
 }
@@ -75,12 +70,21 @@ export function TagsPanel({ headers, tags, selected, hasDesign, copyFrom, onCopy
   return (
     <section className={styles.section}>
       <h2>Tags</h2>
-      <p className={styles.note}>{!hasDesign ? "Upload a design first." : headers.length ? "Tap a column to place it on the design." : "Upload your data to add more columns."}</p>
-      <div className={styles.chips}>
-        {(headers.length ? headers : ["name"]).map((h) => (
-          <Button key={h} variant="secondary" size="sm" disabled={!hasDesign} onClick={() => onAdd(`{{ ${h} }}`)}><Plus size={14} /> {h}</Button>
-        ))}
-      </div>
+      {headers.length > 0 && hasDesign ? (
+        <>
+          <p className={styles.note}>Tap a column to place it on the design.</p>
+          <div className={styles.chips}>
+            {headers.map((h) => (
+              <Button key={h} variant="secondary" size="sm" onClick={() => onAdd(`{{ ${h} }}`)}><Plus size={14} /> {h}</Button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className={styles.blank}>
+          <Illustration icon={<TagIcon size={18} />} />
+          <p className={styles.note}>{!hasDesign ? "Upload a design first." : "Upload your spreadsheet to get a tag for each column."}</p>
+        </div>
+      )}
       {hasDesign && copyFrom.length > 0 && <Select key={tags.length} label="Copy tags from" placeholder="Choose a type" value="" options={copyFrom} onValueChange={onCopy} />}
       <ul className={styles.list}>
         {tags.map((tag) => (
@@ -118,7 +122,10 @@ export function TagSettings({ tag, headers, families, pageHeight, onChange, onDe
     return (
       <section className={styles.section}>
         <h2>Settings</h2>
-        <p className={styles.note}>Select a tag to change its font, size, colour and position.</p>
+        <div className={styles.blank}>
+          <Illustration icon={<SlidersHorizontal size={18} />} />
+          <p className={styles.note}>Select a tag to change its font, size, colour and position.</p>
+        </div>
       </section>
     );
   }
