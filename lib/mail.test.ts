@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { accountKey, adjust, choose, driveKey, forget, readSessions, readStore, remember, rename, writeSession, writeStore, type Account } from "./mail/accounts.ts";
-import { folderName, multipartBody, resultsFileName } from "./mail/drive.ts";
+import { folderName, kindOfFile, multipartBody, parseDriveLink, resultsFileName, withExtension } from "./mail/drive.ts";
 import { buildMime, encodeHeader, formatAddress } from "./mail/mime.ts";
 import { describe, outbox } from "./mail/outbox.ts";
 import { resultsCsv } from "./mail/results.ts";
@@ -297,4 +297,28 @@ test("remembers each account's Drive choices, and keeps them when signing in aga
   // A damaged folder entry is ignored rather than trusted.
   local.setItem("certi.accounts.v1", JSON.stringify({ accounts: [{ provider: "google", address: "a@b.co", name: "A", senderName: "A", folder: { id: 5 } }], active: "" }));
   assert.equal(readStore(local).accounts[0].folder, undefined);
+});
+
+test("Drive links: the file id comes out of every common link shape", () => {
+  const id = "1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123";
+  assert.deepEqual(parseDriveLink(`https://drive.google.com/file/d/${id}/view?usp=sharing`), { id, folder: false });
+  assert.deepEqual(parseDriveLink(`  https://drive.google.com/open?id=${id}  `), { id, folder: false });
+  assert.deepEqual(parseDriveLink(`https://drive.google.com/uc?export=download&id=${id}`), { id, folder: false });
+  assert.deepEqual(parseDriveLink(`https://docs.google.com/spreadsheets/d/${id}/edit#gid=0`), { id, folder: false });
+  assert.deepEqual(parseDriveLink(`https://drive.google.com/drive/folders/${id}`), { id, folder: true });
+  assert.equal(parseDriveLink("https://example.com/file/d/" + id), null);
+  assert.equal(parseDriveLink("https://drive.google.com/drive/my-drive"), null);
+  assert.equal(parseDriveLink("not a link"), null);
+  assert.equal(parseDriveLink(""), null);
+});
+
+test("Drive files: told apart as design or data, and given an extension when Drive left it off", () => {
+  assert.equal(kindOfFile("Certificate.PNG", ""), "design");
+  assert.equal(kindOfFile("people.xlsx", ""), "data");
+  assert.equal(kindOfFile("Attendees", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "data");
+  assert.equal(kindOfFile("Poster", "image/jpeg"), "design");
+  assert.equal(kindOfFile("notes.txt", "text/plain"), null);
+  assert.equal(withExtension("Poster", "image/jpeg"), "Poster.jpg");
+  assert.equal(withExtension("Attendees", "application/vnd.google-apps.spreadsheet"), "Attendees.xlsx");
+  assert.equal(withExtension("people.csv", "text/csv"), "people.csv");
 });

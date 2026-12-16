@@ -1,6 +1,6 @@
-import { multipartBody, newBoundary } from "./drive.ts";
+import { multipartBody, newBoundary, SHEET_TYPE, XLSX_TYPE } from "./drive.ts";
 import { buildMime, toBase64Url } from "./mime.ts";
-import { MailError, type Drive, type DriveSource, type Folder, type Mailer, type Outgoing } from "./types.ts";
+import { MailError, type Drive, type Folder, type Mailer, type Outgoing } from "./types.ts";
 
 interface TokenResponse { access_token?: string; expires_in?: number | string; error?: string; error_description?: string }
 interface TokenClient { requestAccessToken(options?: { prompt?: string }): void }
@@ -29,12 +29,9 @@ const SCOPE = "https://www.googleapis.com/auth/gmail.send email profile";
 /** Only files this app makes, or that the person hands it through Google's own picker. Not the rest of Drive. */
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
-const SHEET_TYPE = "application/vnd.google-apps.spreadsheet";
-const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const KINDS = {
-  design: "image/png,image/jpeg,application/pdf",
-  data: `text/csv,application/vnd.ms-excel,${XLSX_TYPE},${SHEET_TYPE}`,
-};
+/** Read-only, for opening a private file from a link. Asked for only then. */
+const READ_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+const MAX_FILE = 25 * 1024 * 1024;
 
 let loading: Promise<Google> | undefined;
 function library() {
@@ -102,7 +99,7 @@ async function pass(clientId: string, scope: string, hint?: string) {
       scope,
       hint,
       callback: (r) => (r.access_token ? resolve(r) : reject(new MailError(r.error_description || r.error || "Google sign-in failed."))),
-      error_callback: (e) => reject(new MailError(e.type === "popup_closed" ? "The sign-in window was closed." : "Google sign-in failed.")),
+      error_callback: (e) => reject(new MailError(e.type === "popup_closed" ? "The sign-in window was closed." : e.type === "popup_failed_to_open" ? "Your browser blocked the Google window. Allow pop-ups for this site, then try again." : "Google sign-in failed.")),
     }).requestAccessToken();
   });
   return { google, token: granted.access_token!, expires: Date.now() + (Number(granted.expires_in) || 3600) * 1000 };
@@ -115,17 +112,17 @@ async function refused(response: Response, what: "folder" | "file" | "") {
   if (response.status === 401) return new MailError("Your Google Drive access ran out. Connect Drive again, then save the missing copies.", true);
   if (reason === "accessNotConfigured" || reason === "SERVICE_DISABLED") return new MailError("Google Drive is not turned on for this site's Google project yet. The owner enables the Drive API to use this.");
   if (what === "folder" && (response.status === 404 || response.status === 403)) return new MailError("That Drive folder can no longer be reached. Choose a folder again.", false, true);
-  if (what === "file" && (response.status === 404 || response.status === 403)) return new MailError("That file could not be opened from Drive. Choose it again.");
+  if (what === "file" && (response.status === 404 || response.status === 403)) return new MailError("That file could not be opened.", false, true);
   if (response.status === 429 || reason === "rateLimitExceeded" || reason === "userRateLimitExceeded") return new MailError("Google Drive says there were too many requests. Wait a moment, then save the missing copies.");
   if (reason === "storageQuotaExceeded") return new MailError("Your Google Drive is full.");
   return new MailError(error?.message || `Google Drive refused it (${response.status}).`);
 }
 
-function driveFor(clientId: string, picker?: { apiKey: string; appId: string }): Drive {
+function driveFor(clientId: string, picker?: { apiKey: string; appId: string }, apiKey?: string): Drive {
   return {
     canPick: !!picker,
-    async connect(hint) {
-      const { google, token, expires } = await pass(clientId, DRIVE_SCOPE, hint);
+    async connect(hint, access = "files") {
+      const { google, token, expires } = await pass(clientId, access === "read" ? READ_SCOPE : DRIVE_SCOPE, hint);
       // The pass belongs to whichever account was chosen in the window; it must be the one that is sending.
       const about = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", { headers: { Authorization: `Bearer ${token}` } });
       const email = about.ok ? ((await about.json()) as { user?: { emailAddress?: string } }).user?.emailAddress : undefined;
@@ -173,37 +170,29 @@ function driveFor(clientId: string, picker?: { apiKey: string; appId: string }):
       });
       if (!response.ok) throw await refused(response, "folder");
     },
-    async pickFile(token, kind) {
-      if (!picker) throw new MailError("Choosing a file is not set up on this site.");
-      const lib = await pickerLibrary();
-      return show<DriveSource>((done) => {
-        const view = new lib.DocsView(lib.ViewId.DOCS).setIncludeFolders(true).setMimeTypes(KINDS[kind]);
-        return new lib.PickerBuilder()
-          .addView(view)
-          .setOAuthToken(token)
-          .setDeveloperKey(picker.apiKey)
-          .setAppId(picker.appId)
-          .setTitle(kind === "design" ? "Choose the certificate design" : "Choose the spreadsheet")
-          .setCallback((data) => {
-            const doc = data.docs?.[0] as { id: string; name: string; mimeType?: string } | undefined;
-            if (data.action === lib.Action.PICKED && doc) done({ id: doc.id, name: doc.name, mime: doc.mimeType ?? "" });
-            else if (data.action === lib.Action.CANCEL) done(null);
-          })
-          .build();
-      });
-    },
-    async download(source, token) {
-      const sheet = source.mime === SHEET_TYPE;
-      const url = sheet ? `https://www.googleapis.com/drive/v3/files/${source.id}/export?mimeType=${encodeURIComponent(XLSX_TYPE)}` : `https://www.googleapis.com/drive/v3/files/${source.id}?alt=media`;
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    async fetchFile(id, token) {
+      // Without a pass, the site's own key can read files shared with anyone who has the link.
+      if (!token && !apiKey) throw new MailError("That file is private.", false, true);
+      const key = token ? "" : `&key=${encodeURIComponent(apiKey!)}`;
+      const init = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+      const meta = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=name,mimeType,size&supportsAllDrives=true${key}`, init);
+      if (!meta.ok) throw await refused(meta, "file");
+      const { name, mimeType, size } = (await meta.json()) as { name: string; mimeType: string; size?: string };
+      if (Number(size) > MAX_FILE) throw new MailError("That file is too big. The limit is 25 MB.");
+      const sheet = mimeType === SHEET_TYPE;
+      const url = sheet
+        ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(XLSX_TYPE)}${key}`
+        : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true${key}`;
+      const response = await fetch(url, init);
       if (!response.ok) throw await refused(response, "file");
-      return { name: sheet && !/\.xlsx$/i.test(source.name) ? `${source.name}.xlsx` : source.name, mime: sheet ? XLSX_TYPE : source.mime, bytes: new Uint8Array(await response.arrayBuffer()) };
+      return { name, mime: sheet ? XLSX_TYPE : mimeType, bytes: new Uint8Array(await response.arrayBuffer()) };
     },
   };
 }
 
 /** Sends through the signed-in person's own Gmail, straight from this browser. */
-export function gmail(clientId: string, picker?: { apiKey: string; appId: string }): Mailer {
+export function gmail(clientId: string, keys: { apiKey?: string; appId?: string } = {}): Mailer {
+  const picker = keys.apiKey && keys.appId ? { apiKey: keys.apiKey, appId: keys.appId } : undefined;
   return {
     id: "google",
     label: "Google",
@@ -234,6 +223,6 @@ export function gmail(clientId: string, picker?: { apiKey: string; appId: string
     signOut(token) {
       if (token) void library().then((g) => g.accounts.oauth2.revoke(token));
     },
-    drive: driveFor(clientId, picker),
+    drive: driveFor(clientId, picker, keys.apiKey),
   };
 }

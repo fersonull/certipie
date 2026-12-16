@@ -231,3 +231,4 @@
 .sender { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); background: var(--wash); }
 .sender .accountText { flex: 1; }
 .emptyActions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+.driveLink { display: flex; flex-direction: column; gap: var(--space-3); text-align: left; }

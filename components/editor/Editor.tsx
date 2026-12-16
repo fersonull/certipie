@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Check, Cloud, Download, Eye, Files, UserRound, Minimize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, SlidersHorizontal, Tags } from "lucide-react";
+import { Check, Download, Eye, Files, UserRound, Minimize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, SlidersHorizontal, Tags } from "lucide-react";
 import { BottomSheet } from "@/components/arc/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
@@ -23,7 +23,8 @@ import { TAG_DEFAULTS, toRuns, unmatched, upgrade, usableRows, type Row, type Ta
 import { Canvas, clamp } from "./Canvas";
 import { PdfPage } from "./PdfPage";
 import { SHORTCUTS, useShortcuts } from "./useShortcuts";
-import { useDriveImport } from "./useDriveImport";
+import { DriveLink } from "./DriveLink";
+import { useDriveImport, type LinkResult } from "./useDriveImport";
 import { FilesPanel, TagSettings, TagsPanel } from "./panels";
 import { Logo } from "./Logo";
 import { Scene } from "./Scene";
@@ -287,12 +288,12 @@ function Workspace() {
     const first = firstTab(tabs);
     showTab({ name: file.name, headers: first.headers, rows: first.rows, tab: first.name, tabs: tabs.length > 1 ? tabs : undefined, empty });
   });
-  const driveImport = useDriveImport(setError);
-  const fromDrive = async (kind: "design" | "data") => {
-    const file = await driveImport.pick(kind);
-    if (!file) return;
-    if (kind === "design") openDesign(file);
-    else openData(file);
+  const driveImport = useDriveImport();
+  /** Opens what a pasted Drive link points to, as if it had been chosen from this computer. */
+  const fromLink = async (kind: "design" | "data", text: string, allowRead: boolean): Promise<LinkResult> => {
+    const { file, ...rest } = await driveImport.fetchLink(kind, text, allowRead);
+    if (file) { if (kind === "design") openDesign(file); else openData(file); }
+    return rest;
   };
   const chooseTab = (tab: string) => {
     const next = data?.tabs?.find((t) => t.name === tab);
@@ -431,7 +432,7 @@ function Workspace() {
   }, [full]);
 
   const designLabel = column ? `Design for ${typeLabel}` : "Certificate design";
-  const files = <FilesPanel design={design} designLabel={designLabel} data={data} columns={columns} column={column} onColumn={chooseColumn} onDesign={openDesign} onData={openData} onTab={chooseTab} onRemoveDesign={() => setDesigns((all) => drop(all, slot))} onRemoveData={() => { setData(undefined); setRecord(0); }} onClear={Object.keys(designs).length || data || tags.length ? () => { setSheet(null); setClearing(true); } : undefined} onError={setError} drive={driveImport.offered ? { busy: driveImport.busy, onPick: fromDrive } : undefined} />;
+  const files = <FilesPanel design={design} designLabel={designLabel} data={data} columns={columns} column={column} onColumn={chooseColumn} onDesign={openDesign} onData={openData} onTab={chooseTab} onRemoveDesign={() => setDesigns((all) => drop(all, slot))} onRemoveData={() => { setData(undefined); setRecord(0); }} onClear={Object.keys(designs).length || data || tags.length ? () => { setSheet(null); setClearing(true); } : undefined} onError={setError} drive={driveImport.offered ? fromLink : undefined} />;
   const copyFrom = values.filter((v) => v.key !== slot && history.present[v.key]?.length).map((v) => ({ value: v.key, label: v.label }));
   const copyTags = (from: string) => { setTags(() => history.present[from].map((t) => ({ ...t }))); setSelected(null); };
   const tagList = <TagsPanel headers={headers} tags={tags} selected={selected} hasDesign={!!design} copyFrom={copyFrom} onCopy={copyTags} onAdd={add} onSelect={(id) => { setSelected(id); setSheet(null); }} />;
@@ -481,8 +482,8 @@ function Workspace() {
               <h2>{column ? `Add the design for ${typeLabel}` : "Upload your certificate design"}</h2>
               <p>{column ? "Drop a file here. A type without a design is skipped." : "Drop a PNG, JPG or PDF here, with the name area left blank. Your files stay on this device."}</p>
               <div className={styles.emptyActions}>
-                <Button onClick={() => picker.current?.click()}>{driveImport.offered ? "From this computer" : "Choose design"}</Button>
-                {driveImport.offered && <Button variant="secondary" loading={driveImport.busy} onClick={() => void fromDrive("design")}><Cloud size={16} /> From Google Drive</Button>}
+                <Button onClick={() => picker.current?.click()}>Choose design</Button>
+                {driveImport.offered && <DriveLink kind="design" onLink={fromLink} />}
               </div>
               <input ref={picker} type="file" accept=".png,.jpg,.jpeg,.pdf" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) openDesign(file); e.target.value = ""; }} />
             </div>

@@ -28,6 +28,9 @@ const MARGIN = 60_000;
 /** Where a signed-in account's pass for saving to Drive is kept, beside its pass for sending. */
 export const driveKey = (key: string) => `${key}#drive`;
 
+/** Where a pass to read files from Drive is kept. It is asked for only to open a private file from a link. */
+export const readKey = (key: string) => `${key}#read`;
+
 export const accountKey = (account: Pick<Account, "provider" | "address">) => `${account.provider}:${account.address.trim().toLowerCase()}`;
 
 const parse = <T>(text: string | null, fallback: T): T => {

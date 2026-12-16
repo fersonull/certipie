@@ -32,25 +32,20 @@ export interface Folder {
   name: string;
   link?: string;
 }
-/** A file the person chose in Drive's own picker. */
-export interface DriveSource {
-  id: string;
-  name: string;
-  mime: string;
-}
 export interface Drive {
-  /** Opens the provider's consent for saving files this app creates, for the account named by the hint. */
-  connect(hint?: string): Promise<{ token: string; expires: number }>;
+  /** Opens the provider's consent for the account named by the hint: saving files this app creates (the default), or reading files (asked only to open a private file from a link). */
+  connect(hint?: string, access?: "files" | "read"): Promise<{ token: string; expires: number }>;
   /** Whether choosing an existing folder is set up on this site. */
   canPick: boolean;
   pickFolder(token: string): Promise<Folder | null>;
   /** A new folder, inside the chosen one when there is one, otherwise at the top. */
   createFolder(name: string, token: string, parentId?: string): Promise<Folder>;
   upload(file: DriveFile, folderId: string, token: string): Promise<void>;
-  /** Lets the person choose a design (an image or PDF) or a spreadsheet already in their Drive. */
-  pickFile(token: string, kind: "design" | "data"): Promise<DriveSource | null>;
-  /** The chosen file's contents. A Google Sheet comes back as an Excel file. */
-  download(source: DriveSource, token: string): Promise<DriveFile>;
+  /**
+   * A file from its id. With no pass only files shared with "anyone with the link" can be reached; with one, whatever the person can open.
+   * A file that cannot be reached is a MailError with `missing` set. A Google Sheet comes back as an Excel file.
+   */
+  fetchFile(id: string, token?: string): Promise<DriveFile>;
 }
 
 /** Who signed in, and the pass that lets this browser send as them until it runs out (a time in milliseconds). */

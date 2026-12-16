@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Cloud, FileImage, FileSpreadsheet, Image as ImageIcon, Italic, Plus, Sheet, Trash2, Underline } from "lucide-react";
+import { AlignCenter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, FileImage, FileSpreadsheet, Image as ImageIcon, Italic, Plus, Sheet, Trash2, Underline } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { ColorPicker } from "@/components/arc/color-picker/color-picker";
 import { FileDropzone } from "@/components/arc/file-dropzone/file-dropzone";
@@ -13,7 +13,9 @@ import { Textarea } from "@/components/arc/textarea/textarea";
 import type { Design } from "@/lib/design";
 import type { Family } from "@/lib/fonts";
 import { matchColumn, placeholders, toggleMark, type Align, type Row, type Tag, type TextCase } from "@/lib/tags";
+import { DriveLink } from "./DriveLink";
 import { FilePreview } from "./FilePreview";
+import type { LinkResult } from "./useDriveImport";
 import { Scene } from "./Scene";
 import styles from "./editor.module.css";
 
@@ -33,8 +35,8 @@ export function FilesPanel({ design, designLabel, data, columns, column, onColum
   /** Given when there is saved work to remove. */
   onClear?: () => void;
   onError: (text: string) => void;
-  /** Given when files can also be chosen from Google Drive. */
-  drive?: { busy: boolean; onPick: (kind: "design" | "data") => void };
+  /** Given when files can also come from a pasted Google Drive link. */
+  drive?: (kind: "design" | "data", text: string, allowRead: boolean) => Promise<LinkResult>;
 }) {
   return (
     <section className={styles.section}>
@@ -44,7 +46,7 @@ export function FilesPanel({ design, designLabel, data, columns, column, onColum
       ) : (
         <>
           <FileDropzone key={designLabel} icon={<ImageIcon size={14} />} label={designLabel} description="PNG, JPG or PDF" note="Drop or click to choose from this computer" accept=".png,.jpg,.jpeg,.pdf" multiple={false} onFilesChange={(f) => f[0] && onDesign(f[0])} />
-          {drive && <Button variant="secondary" size="sm" loading={drive.busy} onClick={() => drive.onPick("design")}><Cloud size={14} /> Or choose from Google Drive</Button>}
+          {drive && <DriveLink kind="design" onLink={drive} />}
         </>
       )}
       {data ? (
@@ -52,7 +54,7 @@ export function FilesPanel({ design, designLabel, data, columns, column, onColum
       ) : (
         <>
           <FileDropzone icon={<Sheet size={14} />} label="Excel data" description="XLSX, XLS or CSV" note="First row is the headers" accept=".xlsx,.xls,.csv" multiple={false} onFilesChange={(f) => f[0] && onData(f[0])} />
-          {drive && <Button variant="secondary" size="sm" loading={drive.busy} onClick={() => drive.onPick("data")}><Cloud size={14} /> Or choose from Google Drive</Button>}
+          {drive && <DriveLink kind="data" onLink={drive} />}
         </>
       )}
       {data?.tabs && data.tab && (

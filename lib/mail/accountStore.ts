@@ -1,4 +1,4 @@
-import { accountKey, adjust, choose, defaultSenderName, driveKey, forget, readSessions, readStore, remember, writeSession, writeStore, type Account, type Session, type Store } from "./accounts.ts";
+import { accountKey, adjust, choose, defaultSenderName, driveKey, forget, readKey, readSessions, readStore, remember, writeSession, writeStore, type Account, type Session, type Store } from "./accounts.ts";
 import { providers } from "./providers.ts";
 import type { Mailer } from "./types.ts";
 
@@ -80,7 +80,7 @@ export const accountStore = {
     const { store, sessions } = current();
     const account = store.accounts.find((a) => accountKey(a) === key);
     const mailer = account && accountStore.mailers().find((m) => m.id === account.provider);
-    for (const k of [key, driveKey(key)]) {
+    for (const k of [key, driveKey(key), readKey(key)]) {
       if (mailer && sessions[k]) mailer.signOut(sessions[k].token);
       saveSession(k, null);
     }
@@ -122,15 +122,15 @@ export const accountStore = {
   },
 
   /** Asks for permission to save files to the account's Drive, and keeps the short-lived pass. */
-  async connectDrive(key: string): Promise<{ token: string; error: string }> {
+  async connectDrive(key: string, access: "files" | "read" = "files"): Promise<{ token: string; error: string }> {
     const { store } = current();
     const account = store.accounts.find((a) => accountKey(a) === key);
     const drive = account && accountStore.mailers().find((m) => m.id === account.provider)?.drive;
     if (!account || !drive) return { token: "", error: "This account cannot save to Drive." };
     set({ signing: `drive:${key}` });
     try {
-      const pass = await drive.connect(account.address);
-      saveSession(driveKey(key), { token: pass.token, expires: pass.expires });
+      const pass = await drive.connect(account.address, access);
+      saveSession(access === "read" ? readKey(key) : driveKey(key), { token: pass.token, expires: pass.expires });
       return { token: pass.token, error: "" };
     } catch (e) {
       return { token: "", error: message(e, "Google Drive could not be connected.") };

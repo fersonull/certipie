@@ -10,7 +10,7 @@ function practiceDrive(): Drive {
   const wait = () => new Promise((r) => setTimeout(r, 60));
   return {
     canPick: true,
-    connect: async () => ({ token: "practice-drive", expires: Date.now() + 3_600_000 }),
+    connect: async (_hint, access) => ({ token: access === "read" ? "practice-read" : "practice-drive", expires: Date.now() + 3_600_000 }),
     pickFolder: async () => ({ id: "practice-parent", name: "Certificates 2026" }),
     async createFolder(name, _token, parentId) {
       await wait();
@@ -19,19 +19,16 @@ function practiceDrive(): Drive {
       shelf().folders.push({ id, name, parent: parentId });
       return { id, name, link: `https://drive.example.test/${id}` };
     },
-    async pickFile(_token, kind) {
+    async fetchFile(id, token): Promise<DriveFile> {
       await wait();
-      return kind === "design" ? { id: "practice-design", name: "practice-design.png", mime: "image/png" } : { id: "practice-data", name: "practice-people.csv", mime: "text/csv" };
-    },
-    async download(source): Promise<DriveFile> {
-      await wait();
-      if (source.mime === "text/csv") return { name: source.name, mime: source.mime, bytes: new TextEncoder().encode("Full Name,Email\nPractice One,one@example.test\nPractice Two,two@example.test\n") };
+      if (id.includes("private") && !token) throw new MailError("That file is private.", false, true);
+      if (id.includes("data")) return { name: "practice-people", mime: "text/csv", bytes: new TextEncoder().encode("Full Name,Email\nPractice One,one@example.test\nPractice Two,two@example.test\n") };
       const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 1131 });
       const paint = canvas.getContext("2d")!;
       paint.fillStyle = "#e9f0fb";
       paint.fillRect(0, 0, 1600, 1131);
       const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"));
-      return { name: source.name, mime: source.mime, bytes: new Uint8Array(await blob.arrayBuffer()) };
+      return { name: "practice-design", mime: "image/png", bytes: new Uint8Array(await blob.arrayBuffer()) };
     },
     async upload(file: DriveFile, folderId) {
       await wait();
@@ -62,8 +59,7 @@ export function providers(): Mailer[] {
   const list: Mailer[] = [];
   // Written out in full so the build can put the values in.
   // Choosing a Drive folder also needs a browser API key and the Google project's number.
-  const picker = process.env.NEXT_PUBLIC_GOOGLE_API_KEY && process.env.NEXT_PUBLIC_GOOGLE_APP_ID ? { apiKey: process.env.NEXT_PUBLIC_GOOGLE_API_KEY, appId: process.env.NEXT_PUBLIC_GOOGLE_APP_ID } : undefined;
-  if (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) list.push(gmail(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID, picker));
+  if (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) list.push(gmail(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID, { apiKey: process.env.NEXT_PUBLIC_GOOGLE_API_KEY, appId: process.env.NEXT_PUBLIC_GOOGLE_APP_ID }));
   if (process.env.NEXT_PUBLIC_MS_CLIENT_ID) list.push(outlook(process.env.NEXT_PUBLIC_MS_CLIENT_ID));
   if (process.env.NODE_ENV !== "production") list.push(practice());
   return list;

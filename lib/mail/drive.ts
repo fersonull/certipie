@@ -25,3 +25,39 @@ export function resultsFileName(date: Date) {
   const two = (n: number) => String(n).padStart(2, "0");
   return `Results ${folderName("", date).slice(-10)} ${two(date.getHours())}-${two(date.getMinutes())}.csv`;
 }
+
+export const SHEET_TYPE = "application/vnd.google-apps.spreadsheet";
+export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** The file or folder id in a link copied from Drive, Docs or Sheets. Anything else is not one of ours. */
+export function parseDriveLink(text: string): { id: string; folder: boolean } | null {
+  let url: URL;
+  try { url = new URL(text.trim()); } catch { return null; }
+  if (!/^(drive|docs)\.google\.com$/.test(url.hostname)) return null;
+  const folder = /\/folders\/([\w-]{10,})/.exec(url.pathname);
+  if (folder) return { id: folder[1], folder: true };
+  const inPath = /\/d\/([\w-]{10,})/.exec(url.pathname)?.[1];
+  const asked = url.searchParams.get("id");
+  const id = inPath ?? (asked && /^[\w-]{10,}$/.test(asked) ? asked : "");
+  return id ? { id, folder: false } : null;
+}
+
+const EXTENSIONS: Record<string, string> = {
+  "image/png": ".png", "image/jpeg": ".jpg", "application/pdf": ".pdf", "text/csv": ".csv",
+  [XLSX_TYPE]: ".xlsx", "application/vnd.ms-excel": ".xls", [SHEET_TYPE]: ".xlsx",
+};
+
+/** What a downloaded file is for: a certificate design, a spreadsheet of people, or neither. The name wins over the type. */
+export function kindOfFile(name: string, mime: string): "design" | "data" | null {
+  if (/\.(png|jpe?g|pdf)$/i.test(name)) return "design";
+  if (/\.(xlsx?|csv)$/i.test(name)) return "data";
+  const ext = EXTENSIONS[mime];
+  if (!ext) return null;
+  return ext === ".png" || ext === ".jpg" || ext === ".pdf" ? "design" : "data";
+}
+
+/** Drive names often leave the extension off, and a Google Sheet has none, but the app tells files apart by it. */
+export function withExtension(name: string, mime: string) {
+  if (/\.(png|jpe?g|pdf|xlsx?|csv)$/i.test(name)) return name;
+  return `${name}${EXTENSIONS[mime] ?? ""}`;
+}
