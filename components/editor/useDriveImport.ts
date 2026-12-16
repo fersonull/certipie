@@ -16,13 +16,19 @@ export function useDriveImport(onError: (text: string) => void) {
   const account = active && active.available && capable(active.provider) ? active : accounts.find((a) => a.available && capable(a.provider));
   /**
    * Shown when an account can reach Drive, or when nobody has signed in yet and the site is set up for it (the button then leads to sign-in).
-   * Someone already signed in with an account that cannot choose files is not sent to sign in again for nothing: the option stays out of the way.
+   * On the live site, an account that cannot choose files does not get a button that cannot work.
    */
-  const offered = !!account || (accounts.length === 0 && mailers.some((m) => m.drive?.canPick));
+  // While building the site, a signed-in Google account still gets the button when the picker is not set up, and clicking it says what is missing.
+  const unfinished = process.env.NODE_ENV !== "production" && accounts.some((a) => a.available && mailers.find((m) => m.id === a.provider)?.drive);
+  const offered = !!account || unfinished || (accounts.length === 0 && mailers.some((m) => m.drive?.canPick));
 
   /** Opens Drive's file picker and returns the chosen file, or nothing if it was closed or failed. */
   const pick = async (kind: "design" | "data"): Promise<File | null> => {
     if (busy) return null;
+    if (!account && unfinished) {
+      onError("Choosing from Drive needs a Google API key and project number. Add NEXT_PUBLIC_GOOGLE_API_KEY and NEXT_PUBLIC_GOOGLE_APP_ID, turn on the Picker API in Google Cloud, then restart the dev server.");
+      return null;
+    }
     if (!account) {
       onError("Sign in with Google on your profile first, then choose from Drive.");
       router.push("/profile");
