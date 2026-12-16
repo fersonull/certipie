@@ -13,7 +13,7 @@ interface PickerBuilder {
   setAppId(id: string): PickerBuilder;
   setTitle(title: string): PickerBuilder;
   setCallback(callback: (data: PickerData) => void): PickerBuilder;
-  build(): { setVisible(on: boolean): void };
+  build(): { setVisible(on: boolean): void; dispose?(): void };
 }
 interface Google {
   accounts: { oauth2: { initTokenClient(config: { client_id: string; scope: string; hint?: string; callback: (r: TokenResponse) => void; error_callback: (e: { type: string }) => void }): TokenClient; revoke(token: string): void } };
@@ -66,6 +66,33 @@ function pickerLibrary() {
   return pickerLoading;
 }
 
+/**
+ * Opens one of Google's pickers and waits for it. Google's window has no way out when it only shows "Sign in",
+ * so a Close button of ours sits above it, and Escape or a click on the dimmed page closes it too.
+ */
+function show<T>(open: (done: (value: T | null) => void) => ReturnType<PickerBuilder["build"]>) {
+  return new Promise<T | null>((resolve) => {
+    const close = Object.assign(document.createElement("button"), { type: "button", textContent: "Close", ariaLabel: "Close the Google window" });
+    Object.assign(close.style, { position: "fixed", top: "16px", right: "16px", zIndex: "2147483647", padding: "10px 18px", border: "0", background: "#1f2b4d", color: "#fff", font: "600 14px sans-serif", cursor: "pointer" });
+    const held: { picker?: ReturnType<PickerBuilder["build"]> } = {};
+    const finish = (value: T | null) => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("click", onClick, true);
+      close.remove();
+      try { held.picker?.dispose?.(); } catch { /* Already closed. */ }
+      resolve(value);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") finish(null); };
+    const onClick = (e: MouseEvent) => { if ((e.target as Element | null)?.closest?.(".picker-dialog-bg")) finish(null); };
+    close.onclick = () => finish(null);
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("click", onClick, true);
+    document.body.append(close);
+    held.picker = open(finish);
+    held.picker.setVisible(true);
+  });
+}
+
 /** Asks Google for a short-lived pass for the scope. Nothing is stored here. */
 async function pass(clientId: string, scope: string, hint?: string) {
   const google = await library();
@@ -112,20 +139,19 @@ function driveFor(clientId: string, picker?: { apiKey: string; appId: string }):
     async pickFolder(token) {
       if (!picker) throw new MailError("Choosing a folder is not set up on this site.");
       const lib = await pickerLibrary();
-      return new Promise<Folder | null>((resolve) => {
+      return show<Folder>((done) => {
         const view = new lib.DocsView(lib.ViewId.FOLDERS).setSelectFolderEnabled(true).setMimeTypes(FOLDER_TYPE);
-        new lib.PickerBuilder()
+        return new lib.PickerBuilder()
           .addView(view)
           .setOAuthToken(token)
           .setDeveloperKey(picker.apiKey)
           .setAppId(picker.appId)
           .setTitle("Choose a folder for the certificates")
           .setCallback((data) => {
-            if (data.action === lib.Action.PICKED && data.docs?.[0]) resolve({ id: data.docs[0].id, name: data.docs[0].name });
-            else if (data.action === lib.Action.CANCEL) resolve(null);
+            if (data.action === lib.Action.PICKED && data.docs?.[0]) done({ id: data.docs[0].id, name: data.docs[0].name });
+            else if (data.action === lib.Action.CANCEL) done(null);
           })
-          .build()
-          .setVisible(true);
+          .build();
       });
     },
     async createFolder(name, token, parentId) {
@@ -150,9 +176,9 @@ function driveFor(clientId: string, picker?: { apiKey: string; appId: string }):
     async pickFile(token, kind) {
       if (!picker) throw new MailError("Choosing a file is not set up on this site.");
       const lib = await pickerLibrary();
-      return new Promise<DriveSource | null>((resolve) => {
+      return show<DriveSource>((done) => {
         const view = new lib.DocsView(lib.ViewId.DOCS).setIncludeFolders(true).setMimeTypes(KINDS[kind]);
-        new lib.PickerBuilder()
+        return new lib.PickerBuilder()
           .addView(view)
           .setOAuthToken(token)
           .setDeveloperKey(picker.apiKey)
@@ -160,11 +186,10 @@ function driveFor(clientId: string, picker?: { apiKey: string; appId: string }):
           .setTitle(kind === "design" ? "Choose the certificate design" : "Choose the spreadsheet")
           .setCallback((data) => {
             const doc = data.docs?.[0] as { id: string; name: string; mimeType?: string } | undefined;
-            if (data.action === lib.Action.PICKED && doc) resolve({ id: doc.id, name: doc.name, mime: doc.mimeType ?? "" });
-            else if (data.action === lib.Action.CANCEL) resolve(null);
+            if (data.action === lib.Action.PICKED && doc) done({ id: doc.id, name: doc.name, mime: doc.mimeType ?? "" });
+            else if (data.action === lib.Action.CANCEL) done(null);
           })
-          .build()
-          .setVisible(true);
+          .build();
       });
     },
     async download(source, token) {
